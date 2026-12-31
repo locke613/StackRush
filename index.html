@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>StackRush · 系统设计挑战</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg
+          class="bot"
+          viewBox="0 0 17 16"
+          fill="#a581ff"
+          shape-rendering="crispEdges"
+          aria-hidden="true"
+        >
+          <path
+            d="M3 1h2v2H3zm9 0h2v2h-2zM5 3h1v1h5V3h1v2h2v2h2v5h-2v-2h-1v3h-2v-2H6v2H4v-3H3v2H1V7h2V5h2zM3 13h2v2H2v-1h1zm9 0h2v1h1v1h-3z"
+          />
+          <path fill="#141629" d="M5 7h2v2H5zm5 0h2v2h-2z" /></svg
+        ><canvas id="wordmark" width="63" height="9" aria-label="StackRush"></canvas>
+      </div>
+      <div class="sep"></div>
+      <div id="modeSwitch">
+        <button id="toProto">原型沙盘</button><button id="toGame">流量挑战</button
+        ><button id="toInterview">模拟面试</button><button id="toLearn">原理实验</button>
+      </div>
+      <button id="levels"><i data-i="flag"></i><span id="level"></span><i data-i="down"></i></button>
+      <div class="grow"></div>
+      <button id="billing" aria-label="系统费用与故障演练"><span>费用</span><b id="monthUSD">$0</b>/月</button>
+      <button id="dashboard" title="数据面板"><i data-i="pulse"></i><span>数据面板</span></button>
+      <div class="sep"></div>
+      <button id="guide" title="玩法指南"><i data-i="book"></i><span>玩法指南</span></button>
+      <button id="sound" title="音效"></button>
+      <button id="settings" title="设置"><i data-i="settings"></i></button>
+    </header>
+    <main>
+      <section id="workspace">
+        <section id="map" aria-label="架构画布">
+          <canvas id="space"></canvas>
+          <div class="grid"></div>
+          <div id="world">
+            <svg id="paths"></svg>
+            <div id="entities"></div>
+          </div>
+          <div class="stagebox">
+            <button id="wave">
+              <i data-i="waves"></i><b id="waveNo"></b><span id="status"></span><i data-i="down"></i>
+            </button>
+            <div id="progress"></div>
+          </div>
+          <div id="clockBox" class="stagebox">
+            <span>虚拟时间</span><b id="simTime">00:00:00</b><button id="forward">+60s</button
+            ><button id="timeMore" title="调整时间"><i data-i="down"></i></button>
+          </div>
+          <div id="incident" hidden></div>
+          <button id="quickFlow" title="用保存的请求在副本中模拟热键访问和缓存分区">▶ 热键演练</button>
+          <div id="flowDeck" hidden></div>
+          <div id="beltKey"><i></i>读<i></i>写<i></i>返回<i></i>失败</div>
+          <div class="tools zoom">
+            <button id="minus" title="缩小"><i data-i="minus"></i></button><span id="percent">100%</span
+            ><button id="plus" title="放大"><i data-i="plus"></i></button
+            ><button id="fit" title="适应画布"><i data-i="fit"></i></button>
+          </div>
+          <div class="tools edit">
+            <button id="connect" title="连接组件"><i data-i="link"></i>连线</button
+            ><button id="undo" title="撤销"><i data-i="undo"></i></button
+            ><button id="reset" title="重置架构"><i data-i="reset"></i></button>
+          </div>
+          <div id="toast" role="status" hidden></div>
+        </section>
+        <section class="inventory">
+          <div class="invhead">
+            <h2><i data-i="box"></i>组件库</h2>
+            <div class="shelves" role="group" aria-label="组件分类">
+              <button id="services" aria-pressed="true">常用服务</button
+              ><button id="basic" aria-pressed="false">基础模块</button>
+            </div>
+            <span class="hint">点击接入或拖到画布</span>
+            <div class="grow"></div>
+            <button id="loadLab"><i data-i="pulse"></i>压测与故障</button
+            ><button id="code"><i data-i="code"></i>组件工作台</button>
+          </div>
+          <div id="tiles"></div>
+        </section>
+      </section>
+      <aside id="challenge">
+        <section class="goals">
+          <div class="row">
+            <h2><i data-i="target"></i>挑战目标</h2>
+            <button id="details">详情<i data-i="right"></i></button>
+          </div>
+          <p id="brief"></p>
+          <div id="checks"></div>
+        </section>
+        <section class="monitor">
+          <div class="row">
+            <h2><i data-i="pulse"></i>实时监控</h2>
+            <button id="traffic" title="调整沙盘流量"><i data-i="sliders"></i>调节流量</button>
+          </div>
+          <div class="metrics">
+            <div>请求量<span id="rps"></span></div>
+            <div>P95 延迟<span id="latency"></span></div>
+            <div>成功率<span id="success"></span></div>
+          </div>
+          <div class="chart">
+            <svg id="plot" preserveAspectRatio="none" viewBox="0 0 300 86"></svg>
+            <div class="axis"><span>-30s</span><span>-20s</span><span>-10s</span><span>现在</span></div>
+          </div>
+        </section>
+        <section class="events">
+          <div class="row">
+            <h2><i data-i="terminal"></i>事件日志</h2>
+            <button id="history" title="查看全部日志"><i data-i="expand"></i></button>
+          </div>
+          <div id="feed"></div>
+        </section>
+        <section class="action">
+          <button id="play" class="primary"></button>
+          <button id="speed" title="切换模拟速度">1×</button>
+        </section>
+      </aside>
+      <aside id="consolePanel">
+        <div id="interviewStrip" hidden></div>
+        <section class="compose">
+          <div class="row">
+            <h2><i data-i="terminal"></i>请求控制台</h2>
+            <button id="handler"><i data-i="code"></i>编辑逻辑</button>
+          </div>
+          <div class="endpoint">
+            <select id="route" aria-label="选择接口"></select
+            ><button id="newRoute" title="新增接口"><i data-i="plus"></i></button>
+          </div>
+          <div class="row">
+            <label for="payload">请求数据 · JSON</label><button id="sampleReq">填入示例</button>
+          </div>
+          <textarea id="payload" spellcheck="false"></textarea>
+          <div class="sendrow">
+            <button id="send" class="primary"><i data-i="play"></i>发送请求</button
+            ><select id="repeat" aria-label="重复次数">
+              <option value="1">1 次</option>
+              <option value="2">2 次</option>
+              <option value="10">10 次</option>
+              <option value="50">50 次</option>
+            </select>
+          </div>
+        </section>
+        <section id="replayPanel" hidden></section>
+        <section class="response">
+          <div class="row">
+            <h2>响应</h2>
+            <span id="statusLine"></span>
+          </div>
+          <pre id="response"></pre>
+        </section>
+        <section class="timeline">
+          <div class="row">
+            <h2><i data-i="pulse"></i>调用链</h2>
+            <div class="testlinks">
+              <button id="tests">场景测试</button><button id="allCalls">请求历史 ›</button>
+            </div>
+          </div>
+          <div id="calls"></div>
+        </section>
+      </aside>
+    </main>
+    <dialog id="modal">
+      <div class="dialoghead">
+        <h2 id="heading"></h2>
+        <button id="close" title="关闭"><i data-i="close"></i></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <script src="acorn.js"></script>
+    <script src="policy.js"></script>
+    <script src="traffic.js"></script>
+    <script src="engine.js"></script>
+    <script src="art.js"></script>
+    <script src="runtime.js"></script>
+    <script src="sandbox.js"></script>
+    <script src="grammars.js"></script>
+    <script src="languages.js"></script>
+    <script src="journal.js"></script>
+    <script src="app.js"></script>
+    <script src="lab.js"></script>
+    <script src="prototype.js"></script>
+    <script src="workload.js"></script>
+    <script src="practice.js"></script>
+    <script src="replicas.js"></script>
+    <script src="arena.js"></script>
+    <script src="fleet.js"></script>
+    <script src="conveyor.js"></script>
+    <script src="billing.js"></script>
+    <script src="economy.js"></script>
+  </body>
+</html>
