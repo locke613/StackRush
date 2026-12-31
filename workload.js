@@ -4,6 +4,7 @@ if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('z
 // service paths through a deterministic, weighted discrete-event queue.
 const capacityModel = typeof module === 'undefined' ? trafficModel : require('./traffic');
 const routeHash = typeof module === 'undefined' ? stableHash : require('./policy').stableHash;
+const workloadRedis = typeof module === 'undefined' ? redisRouting : require('./redis');
 const faults = {
   none: ui.noFault,
   partition: ui.networkPartition,
@@ -121,6 +122,7 @@ function simulatePaths(steps, data, services, config) {
     s3: [64, 7],
   };
   const resources = {};
+  const routers = new Map();
   const create = (id, name, lanes, price) =>
     (resources[id] = { id, name, lanes, price, free: 0, work: 0, calls: 0, wait: 0, bytes: 0, peak: 0 });
   create('wire', ui.network, 1, config.bandwidth / 1000);
@@ -135,6 +137,7 @@ function simulatePaths(steps, data, services, config) {
       Math.max(1, members) * lanes,
       (price * count) / capacityModel.baseCount(type)
     );
+    if (type === 'redis') routers.set(id, workloadRedis.create(count, n.routing));
     r.members = members;
     r.cursor = 0;
     r.kind = n.kind || type;
@@ -190,7 +193,8 @@ function simulatePaths(steps, data, services, config) {
         key: capacityModel.keyFor(kind, t, step.input, step.businessKey),
         call: t,
       };
-      if (kind !== 'etcd') op.machine = routeHash(op.key) % resources[t.id].machines.length;
+      if (routers.has(t.id)) op.machine = routers.get(t.id).owner(op.key);
+      else if (kind !== 'etcd') op.machine = routeHash(op.key) % resources[t.id].machines.length;
       path.push(op);
       clock = t.time + t.ms;
     }

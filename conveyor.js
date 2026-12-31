@@ -13,7 +13,7 @@ window.belts = (() => {
     lastTime = 0;
   const active = () => replay?.frames[replay.index];
   const population = () => active()?.clients ?? trafficModel.snapshot(proto ? manual : waveAudience);
-  const machineName = (n, i) => 'DB' + pad(n.id) + '-M' + pad(i + 1);
+  const machineName = (n, i) => (n.type === 'redis' ? 'REDIS' : 'DB') + pad(n.id) + '-M' + pad(i + 1);
   const writeOp = trafficModel.isWrite;
   function layout() {
     rails = Array.from(document.querySelectorAll('[data-edge]'), (g) => {
@@ -658,7 +658,9 @@ window.belts = (() => {
             entries
               .slice(0, 10)
               .map((v, k) => [
-                '<button class="blue" data-hotkey="' + k + '">' + esc(v.key) + ' ↗</button>',
+                node.type === 'redis' && !replay
+                  ? esc(v.key)
+                  : '<button class="blue" data-hotkey="' + k + '">' + esc(v.key) + ' ↗</button>',
                 metric(v.rate - v.writes),
                 metric(v.writes),
                 pct(v.work / m.work),

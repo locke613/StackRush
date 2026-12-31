@@ -3863,3 +3863,177 @@ header {
     min-width: 0;
   }
 }
+
+/* Redis placement preview */
+.redisTabs {
+  margin: 0 0 18px;
+  display: inline-flex;
+}
+.routeGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.2fr);
+  gap: 16px;
+}
+.routeGrid .panel {
+  min-width: 0;
+}
+.routeControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px;
+  gap: 12px;
+}
+.routeTools label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #c6cde6;
+  font-size: 13px;
+}
+.routeTools small {
+  display: block;
+  margin-top: 12px;
+}
+.routeTools input,
+.routeTools select {
+  width: 100%;
+  min-width: 0;
+}
+#routeOptions:not(:empty),
+#tryFour {
+  margin-top: 14px;
+}
+#body #routeOption {
+  font: 13px/1.6 var(--mono);
+}
+#body textarea#routeOption {
+  height: 95px;
+  min-height: 72px;
+  white-space: pre-wrap;
+}
+.routeLookup {
+  margin: 16px 0;
+  border-block: 1px solid #36415e;
+  padding: 16px 0;
+}
+#locateKey,
+#keyOwner {
+  font: 14px var(--mono);
+}
+#keyOwner {
+  margin-top: 12px;
+  color: var(--cyan);
+}
+#keyOwner b,
+.routeRow.target b {
+  color: var(--mint);
+}
+#keyOwner span {
+  color: #bbadff;
+}
+#body .routePreview h3 {
+  margin: 0;
+}
+#body #keySource {
+  width: auto;
+  max-width: 100%;
+}
+#movement {
+  background: #10162b;
+  border-radius: 9px;
+  padding: 15px;
+  margin: 16px 0;
+  color: #b5bfd9;
+  font-size: 13px;
+}
+#movement strong {
+  display: block;
+  margin-bottom: 6px;
+  color: white;
+  font: 600 24px var(--mono);
+}
+.routeLegend {
+  display: flex;
+  gap: 20px;
+  color: #bac5e1;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.routeLegend span:before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #9b81fc;
+  margin-right: 6px;
+}
+.routeLegend span + span:before,
+.routeRow i + i {
+  background: var(--mint);
+}
+.routeRow {
+  display: grid;
+  grid-template-columns: 32px 1fr 94px;
+  gap: 8px;
+  padding: 11px 8px;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: 13px var(--mono);
+}
+.routeRow span {
+  text-align: right;
+}
+.routeRow.target {
+  background: #17333f;
+  border-color: #246a6a;
+}
+.routeRow i {
+  display: block;
+  height: 6px;
+  background: #9b81fc;
+  border-radius: 3px;
+  transition: width 0.2s;
+}
+.routeRow i + i {
+  margin-top: 4px;
+}
+.routeKeys {
+  margin-top: 16px;
+}
+.routeKeys .rackBar {
+  margin: 14px 0;
+}
+#body #routeSearch {
+  max-width: 230px;
+}
+#keyTable {
+  max-height: 260px;
+  overflow: auto;
+}
+#keyTable button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  max-width: 360px;
+}
+#routeNotice {
+  line-height: 1.45;
+}
+@media (max-width: 800px) {
+  .routeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #body .arena .studiofoot #routeNotice {
+    display: block;
+    flex-basis: 100%;
+    font-size: 12px;
+  }
+  .routeControls {
+    grid-template-columns: minmax(0, 1fr) 70px;
+  }
+  .routeRow {
+    padding-inline: 2px;
+    font-size: 12px;
+    grid-template-columns: 28px 1fr 80px;
+  }
+}

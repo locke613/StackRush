@@ -18,8 +18,17 @@ function recordRequests(batch, audit) {
   const journal = projectJournal();
   if (!journalCursors.has(journal)) journalCursors.set(journal, new Map());
   const cursors = journalCursors.get(journal);
+  const routers = new Map();
   function assign(node, key) {
     const count = trafficModel.sizeOf(node);
+    if (node.type === 'redis') {
+      if (!routers.has(node.id)) routers.set(node.id, redisRouting.create(count, node.routing));
+      return routers
+        .get(node.id)
+        .owner(key, (e) =>
+          appendRecord(node.id, 'ROUTING', e.message + ' · ' + ui.redisFallback, 'WARN')
+        );
+    }
     if (!['api', 'etcd'].includes(node.type)) return stableHash(key) % count;
     const next = cursors.get(node.id) || 0;
     cursors.set(node.id, next + 1);

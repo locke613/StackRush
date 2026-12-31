@@ -377,7 +377,7 @@ def sleep(ms):
           } else if (args.length)
             item.routeKey = String(
               n.kind === 'kafka' && op === 'produce' ? args[2] ?? args[0] : args[0]
-            ).slice(0, 96);
+            ).slice(0, n.kind === 'redis' ? 1024 : 96);
           traces.push(item);
           tick(ms);
           store(n).calls++;

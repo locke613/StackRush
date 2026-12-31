@@ -11,7 +11,7 @@ Choose **English**, **Simplified Chinese**, or **Japanese** in the header. Engli
 | Start here | What to try |
 | --- | --- |
 | [Sandbox](#sandbox) | Write an endpoint in JavaScript, Python, or Java. Inspect each service call and its side effects. |
-| [Servers and traces](#servers-and-traces) | Follow a hot key from a slow request to one overloaded shard. |
+| [Servers and traces](#servers-and-traces) | [Partition Redis keys](#partition-redis-keys). Follow a hot key from a slow request to one overloaded shard. |
 | [Load tests and faults](#load-tests-and-faults) | Partition Redis, slow down MySQL, and compare queueing and tail latency. |
 | [Cost and reliability](#cost-and-reliability) | Compare monthly costs and replay a cache failure with and without protection. |
 | [Challenges](#challenges) | Tune a URL shortener, rate limiter, or flash sale under changing traffic. |
@@ -120,6 +120,35 @@ Click a component to see its servers. Select one to filter its logs. API servers
 Change the count with **−**, **+**, or the selector and apply. Most components support 1–16 servers. etcd supports 3, 5, or 7 members. Scaling preserves per-server capacity. The component shares code and data across its servers. Changes persist and can be undone. Adding machines can redistribute keys, but a single hot key can still overload one machine.
 
 [Server management](fleet.png) · [Service logs](service-logs.png) · [Request and response paths](duplex.png)
+
+### Partition Redis keys
+
+In **Sandbox → URL shortener**, click the red Redis component, then choose **Partitioning**. You can try a strategy before sending any requests. **192 sample keys** uses the example dataset. **Stored keys** uses unexpired entries in this Redis instance. During a replay or challenge, **Observed keys** comes from the selected time window. The bars count distinct keys. A single popular key can still overload a server with very few keys.
+
+1. Select **Consistent hashing**, choose **4** servers, leave **128** virtual nodes per server, and click **Apply routing**.
+2. Reopen **Partitioning**, choose **192 sample keys**, and change the server count to **5**. Enter `url:s2641` in **Locate a key**. It moves from M01 to M05. **Inspect keys → Moved keys only** shows all 42 keys that would change owners.
+3. To compare strategies, first apply **Hash modulo** with **4** servers. Then preview **5** without changing the strategy. Now 162 of the same 192 keys would move. The comparison always starts from the applied configuration.
+4. Run **Load & faults** and open Redis in the replay. Select a server to inspect its load, queue, and hot keys. Changing routing during a replay reruns the test.
+
+![Redis routing preview for a resize from four to five servers](redis-partitioning.png)
+
+| Strategy | How a server is selected |
+| --- | --- |
+| Hash modulo | `hash(key) % shards`. Existing projects start here. |
+| Consistent hashing | Each server gets 1–256 virtual nodes. The next node clockwise owns the key. |
+| Redis Cluster slots | [Redis slot hashing](https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/) with 16,384 slots. `cart:{42}:items` and `user:{42}` both use slot 8000. With four servers, `[4096,8192,12288]` starts M02, M03, and M04 at those slots. |
+| Key ranges | Supply ascending strings as a JSON array. With three servers and `["m","z"]`, `m` belongs to M02 and `z` to M03. String order applies, including to numeric suffixes. |
+| Custom rule | Use restricted JavaScript with `key`, `prefix` (before the first colon), `tag` (hash tag or full key), `slot`, `shards`, and `hash()`. Return a zero-based integer. |
+
+Try a custom rule that places all URL entries on M01 and spreads other keys across the cluster.
+
+```js
+if (prefix === "url") return 0;
+return hash(key) % shards;
+```
+
+The editor checks the probe and preview keys before applying. If a later key produces an invalid result, the simulator falls back to hash modulo and records a routing warning in the manual service log. Ownership determines request logs, simulated queues, and load. The **Data & logs** table shows the current owner. The component keeps one logical store with shared eviction limits. Reassignment is instantaneous and preserves values and TTLs. The simulator does not model migration traffic, independent replicas, or Redis Cluster failover.
+
 
 ### Follow a hot key
 
@@ -294,6 +323,7 @@ Edit the source files, then regenerate `StackRush.html` before committing. Open 
 | --- | --- |
 | Canvas, challenges, and sprites | `app.js`, `engine.js`, `policy.js`, `lab.js`, `art.js` |
 | Endpoints, test scenarios, service state, and logs | `prototype.js`, `sandbox.js`, `journal.js`, `languages.js` |
+| Redis placement and partition editor | `redis.js`, `partition.js` |
 | Load, client churn, traffic animation, and server views | `workload.js`, `traffic.js`, `conveyor.js`, `fleet.js` |
 | Estimates and fault drills | `billing.js`, `economy.js` |
 | Interviews and replicated KV experiments | `practice.js`, `arena.js`, `replicas.js` |

@@ -5,6 +5,7 @@ const model =
     ? { compileNode, datasets, makeNode, stableHash, isSql, isStore, isCache, serviceOptions }
     : require('./policy.js');
 const trafficCore = typeof module === 'undefined' ? trafficModel : require('./traffic');
+const challengeRedis = typeof module === 'undefined' ? redisRouting : require('./redis');
 const parts = {
   redis: ['Redis', ui.memoryCache, 15500, 1, ui.placeAfterTheApiAndTune],
   mysql: ['MySQL', ui.relationalDb, 7800, 12, ui.tuneQueriesWithClusteredPrimaryKeys],
@@ -189,7 +190,11 @@ function simulate(graph, wave, index = 0, traceId = -1) {
         const writes = (count * (j.group || 1)) / fill.group;
         const cache = stats[fill.id];
         cache.fills = (cache.fills || 0) + writes;
-        cache.load += writes / cache.capacity;
+        if (fill.type === 'redis') {
+          const m = cache.machines[fill.machine];
+          trafficCore.visit(m, fill.key, true, writes, writes);
+          m.load = (m.work * cache.machines.length) / cache.capacity;
+        } else cache.load += writes / cache.capacity;
         delay += parts[fill.type][3];
         if (fill.from != null) {
           trafficCore.link({ lines }, fill.from, fill.id, writes, true, 0);
@@ -465,6 +470,19 @@ function simulate(graph, wave, index = 0, traceId = -1) {
     }
     s.load = work / capacity;
     if (type === 'redis') {
+      const count = trafficCore.sizeOf(n);
+      const router = challengeRedis.create(count, n.routing);
+      s.machines = Array.from({ length: count }, trafficCore.machine);
+      for (const j of input) {
+        j.redisOwner = router.owner(j.action.key);
+        trafficCore.visit(s.machines[j.redisOwner], String(j.action.key), j.req.write, j.count, j.count);
+      }
+      for (const machine of s.machines) {
+        machine.load = (machine.work * count) / capacity;
+        machine.wait = pressure(machine.load, 7) * machine.work;
+        machine.errors = machine.work * (1 - 1 / Math.max(1, machine.load));
+      }
+      s.load = Math.max(...s.machines.map((m) => m.load));
       const rank = (key) =>
         n.eviction === 'LFU'
           ? popularity.get(key)
@@ -490,12 +508,21 @@ function simulate(graph, wave, index = 0, traceId = -1) {
         send(n, targets, j);
         continue;
       }
-      const localLoad = type === 'kafka' ? s.stream[j.partition] / s.perPartition : s.load;
+      const localLoad =
+        type === 'redis'
+          ? s.machines[j.redisOwner].load
+          : type === 'kafka'
+          ? s.stream[j.partition] / s.perPartition
+          : s.load;
       const kept = j.count / Math.max(1, localLoad);
       s.dropped += j.count - kept;
       j.count = kept;
       j.time +=
-        type === 'kafka' ? parts[type][3] + pressure(localLoad, 7) + (n.acks === 'all' ? 5 : 1) : delay;
+        type === 'redis'
+          ? parts[type][3] + pressure(localLoad, 7)
+          : type === 'kafka'
+          ? parts[type][3] + pressure(localLoad, 7) + (n.acks === 'all' ? 5 : 1)
+          : delay;
       switch (type) {
         case 'api':
           j.project = a.project;
@@ -568,6 +595,8 @@ function simulate(graph, wave, index = 0, traceId = -1) {
               id: n.id,
               type,
               group: j.group || 1,
+              machine: j.redisOwner,
+              key: String(a.key),
               from: j.fallback?.from.id,
               parent: j.cacheFill,
             };
@@ -608,6 +637,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
   for (const n of nodes)
     if (n.id) {
       const s = stats[n.id];
+      if (n.type === 'redis') Object.assign(s, trafficCore.diagnose(s.machines));
       if (!s.machines) {
         const demand = s.fills ? { ...s, rps: s.rps + s.fills, writes: s.writes + s.fills } : s;
         s.machines = trafficCore.spread(n, demand, pressure(s.load, 7));

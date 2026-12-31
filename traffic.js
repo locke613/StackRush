@@ -86,7 +86,10 @@ const trafficModel = (() => {
     ].includes(op);
   function keyFor(kind, t, input, field) {
     const key = kind === 'mysql' ? input[field] ?? t.routeKey : t.routeKey;
-    return String(key ?? input.key ?? input.id ?? input.table ?? input[field] ?? ui.noKey).slice(0, 96);
+    return String(key ?? input.key ?? input.id ?? input.table ?? input[field] ?? ui.noKey).slice(
+      0,
+      kind === 'redis' ? 1024 : 96
+    );
   }
   // The challenge engine uses fractional demand, so round-robin front ends
   // divide each cohort evenly. SQL machines instead own specific shards.

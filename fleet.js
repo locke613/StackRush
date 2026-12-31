@@ -90,9 +90,11 @@ function replayJournal(state, node, which) {
 function serverFleet(node, state, showShard, chosen, message = '') {
   const id = node.id,
     api = node.type === 'api',
-    sql = isSql(node.type);
+    sql = isSql(node.type),
+    redis = node.type === 'redis';
   const current = state?.frames[state.index],
-    direct = proto && !state;
+    direct = proto && !state,
+    metricsAvailable = (sql || redis) && !direct;
   const stat = direct ? manualFleet(node) : current ? current.stats[id] : report.stats[id];
   const count = trafficModel.sizeOf(node),
     list = stat?.machines || Array.from({ length: count }, trafficModel.machine);
@@ -113,6 +115,8 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   const hint =
     node.type === 'etcd'
       ? ui.oddMembersMajorityConfirmation
+      : redis
+      ? redisPlanName(node.routing?.mode || 'mod') + ' · ' + ui.redisShared
       : sql
       ? proto
         ? ui.hashByBusinessKeyIndependentQueue
@@ -150,6 +154,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   arenaPage(
     esc(name) + ` ${ui.servers}`,
     `<div class="fleetPage">
+    ${redis ? redisTabs(false) : ''}
     <div class="rackBar">
      <div><h3>${count} ${count === 1 ? ui.singleServer : ui.servers2} <small>${healthy} ${ui.healthy2} ${
       count - healthy
@@ -172,7 +177,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     <div class="rackSelection"><b id="hostLabel"></b><div class="tabs"><button id="hostLogs">${
       ui.serverLogs
     }</button>${
-      sql && !direct ? action('hostMetrics', ui.loadHotKeys) : ''
+      metricsAvailable ? action('hostMetrics', ui.loadHotKeys) : ''
     }</div><button id="focusPeak">${direct ? ui.recentIssues : ui.busiestServer} ↘</button></div>
     <div id="machineDetail"></div>
     <details class="rackRules"><summary>${ui.healthAndCapacity}</summary><p>${
@@ -228,7 +233,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     $('hostLogs').classList.toggle('on', !metrics);
     $('hostMetrics')?.classList.toggle('on', metrics);
     if (metrics) {
-      showShard(node, stat, i, state ? null : (key) => lab('data', id, String(key)));
+      showShard(node, stat, i, state || redis ? null : (key) => lab('data', id, String(key)));
       return;
     }
     const rows = direct
@@ -253,30 +258,48 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   $('hostLogs').onclick = () => selectHost(selected);
   if ($('hostMetrics')) $('hostMetrics').onclick = () => selectHost(selected, true);
   $('focusPeak').onclick = () => {
-    selectHost(peak, sql && !direct);
+    selectHost(peak, metricsAvailable);
     document.querySelector('[data-machine="' + peak + '"]').scrollIntoView({ block: 'nearest' });
   };
-  selectHost(selected, sql && !direct);
-  $('scaleApply').onclick = async () => {
+  selectHost(selected, metricsAvailable);
+  const openPlan = () =>
+    redisPartitionPanel(
+      node,
+      stat,
+      state,
+      +countInput.value,
+      () => serverFleet(node, state, showShard, selected),
+      applyScale
+    );
+  if (redis) $('routingTab').onclick = openPlan;
+  $('scaleApply').onclick = () => {
+    if (redis && ['range', 'slots', 'custom'].includes(node.routing?.mode)) return openPlan();
+    applyScale(+countInput.value);
+  };
+  async function applyScale(next, plan, notice = info) {
     if (processing) return;
-    const next = +countInput.value;
     const trial = structuredClone(graph);
-    const msg = name + ` ${ui.scaledTo} ` + next + ` ${ui.servers5}`;
+    const msg = plan
+      ? ui.redisApplied + ' · ' + redisPlanName(plan.mode) + ' · ' + next + ' × Redis'
+      : name + ' ' + ui.scaledTo + ' ' + next + ' ' + ui.servers5;
     try {
       trafficModel.resize(
         trial.nodes.find((n) => n.id === id),
         next
       );
+      if (plan) trial.nodes.find((n) => n.id === id).routing = plan;
       if (!proto) simulate(trial, currentSample(), waveId);
       checkpoint();
       trafficModel.resize(node, next);
-      if (proto) appendRecord(id, 'SCALE', count + ' → ' + next + ` ${ui.servers5}`);
+      if (plan) node.routing = plan;
+      if (proto && plan) appendRecord(id, 'ROUTING', msg);
+      if (proto && next !== count) appendRecord(id, 'SCALE', count + ' → ' + next + ` ${ui.servers5}`);
       commit(msg);
       if (state) {
-        info.textContent = ui.rerunningLoadTestWithNewConfiguration;
-        $('scaleApply').disabled = true;
+        notice.textContent = ui.rerunningLoadTestWithNewConfiguration;
+        $(plan ? 'applyRouting' : 'scaleApply').disabled = true;
         const result = await runBenchmark(state.result.config, state.result.setup);
-        if (!info.isConnected || !$('modal').open) return;
+        if (!notice.isConnected || !$('modal').open) return;
         const cache = (arenaStats[ident()] ||= {});
         cache.last = result;
         window.belts.resume(result, state.index);
@@ -291,12 +314,12 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       } else
         serverFleet(node, null, showShard, Math.min(next - 1, next > count ? count : selected), msg);
     } catch (err) {
-      if (!info.isConnected) return;
-      if (trafficModel.sizeOf(node) !== count)
+      if (!notice.isConnected) return;
+      if (trafficModel.sizeOf(node) !== count || (plan && node.routing === plan))
         serverFleet(node, null, showShard, 0, msg + `${ui.retestFailed} ` + err.message);
-      else info.textContent = err.message;
+      else notice.textContent = err.message;
     }
-  };
+  }
   $('backBelts').onclick = closeDialog;
   $('openStore').onclick = () => {
     if (!proto) return lab('edit', id);

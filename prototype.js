@@ -1402,6 +1402,7 @@ async function inspectStore(id, showLogs = false) {
   );
   bindLogs(n.id, showLogs);
   const filter = (val) => json(val).toLowerCase().includes($('filterStore').value.toLowerCase());
+  const owner = n.type === 'redis' ? redisRouting.create(trafficModel.sizeOf(n), n.routing).owner : null;
   function draw() {
     if (isDb) {
       const t = selection.find((t) => t.name === $('tableName').value);
@@ -1417,12 +1418,13 @@ async function inspectStore(id, showLogs = false) {
     } else {
       $('storeRows').innerHTML = s.items.length
         ? tableHTML(
-            ['Key', ui.type, 'Value', 'TTL', ui.size, ui.actions],
+            ['Key', ...(owner ? [ui.redisOwner] : []), ui.type, 'Value', 'TTL', ui.size, ui.actions],
             s.items
               .map(([key, x], i) => [key, x, i])
               .filter(filter)
               .map(([key, x, i]) => [
                 esc(key),
+                ...(owner ? ['M' + pad(owner(key) + 1)] : []),
                 esc(x.kind),
                 '<button class="cellValue" data-value="' +
                   i +
@@ -2067,6 +2069,8 @@ function readDesign(data) {
       const count = sql ? n.shards : n.servers;
       if (count != null && n.type !== 'etcd') trafficModel.resize(out, count);
     }
+    if (n.type === 'redis' && n.routing != null)
+      out.routing = redisRouting.create(trafficModel.sizeOf(out), n.routing).plan;
     ids.set(n.id, n.type);
     const kind = adapters[n.type];
     if (kind) {

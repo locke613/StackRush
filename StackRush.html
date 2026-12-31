@@ -3871,6 +3871,180 @@ header {
   }
 }
 
+/* Redis placement preview */
+.redisTabs {
+  margin: 0 0 18px;
+  display: inline-flex;
+}
+.routeGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.96fr) minmax(0, 1.2fr);
+  gap: 16px;
+}
+.routeGrid .panel {
+  min-width: 0;
+}
+.routeControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 86px;
+  gap: 12px;
+}
+.routeTools label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: #c6cde6;
+  font-size: 13px;
+}
+.routeTools small {
+  display: block;
+  margin-top: 12px;
+}
+.routeTools input,
+.routeTools select {
+  width: 100%;
+  min-width: 0;
+}
+#routeOptions:not(:empty),
+#tryFour {
+  margin-top: 14px;
+}
+#body #routeOption {
+  font: 13px/1.6 var(--mono);
+}
+#body textarea#routeOption {
+  height: 95px;
+  min-height: 72px;
+  white-space: pre-wrap;
+}
+.routeLookup {
+  margin: 16px 0;
+  border-block: 1px solid #36415e;
+  padding: 16px 0;
+}
+#locateKey,
+#keyOwner {
+  font: 14px var(--mono);
+}
+#keyOwner {
+  margin-top: 12px;
+  color: var(--cyan);
+}
+#keyOwner b,
+.routeRow.target b {
+  color: var(--mint);
+}
+#keyOwner span {
+  color: #bbadff;
+}
+#body .routePreview h3 {
+  margin: 0;
+}
+#body #keySource {
+  width: auto;
+  max-width: 100%;
+}
+#movement {
+  background: #10162b;
+  border-radius: 9px;
+  padding: 15px;
+  margin: 16px 0;
+  color: #b5bfd9;
+  font-size: 13px;
+}
+#movement strong {
+  display: block;
+  margin-bottom: 6px;
+  color: white;
+  font: 600 24px var(--mono);
+}
+.routeLegend {
+  display: flex;
+  gap: 20px;
+  color: #bac5e1;
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.routeLegend span:before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #9b81fc;
+  margin-right: 6px;
+}
+.routeLegend span + span:before,
+.routeRow i + i {
+  background: var(--mint);
+}
+.routeRow {
+  display: grid;
+  grid-template-columns: 32px 1fr 94px;
+  gap: 8px;
+  padding: 11px 8px;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: 13px var(--mono);
+}
+.routeRow span {
+  text-align: right;
+}
+.routeRow.target {
+  background: #17333f;
+  border-color: #246a6a;
+}
+.routeRow i {
+  display: block;
+  height: 6px;
+  background: #9b81fc;
+  border-radius: 3px;
+  transition: width 0.2s;
+}
+.routeRow i + i {
+  margin-top: 4px;
+}
+.routeKeys {
+  margin-top: 16px;
+}
+.routeKeys .rackBar {
+  margin: 14px 0;
+}
+#body #routeSearch {
+  max-width: 230px;
+}
+#keyTable {
+  max-height: 260px;
+  overflow: auto;
+}
+#keyTable button {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  max-width: 360px;
+}
+#routeNotice {
+  line-height: 1.45;
+}
+@media (max-width: 800px) {
+  .routeGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #body .arena .studiofoot #routeNotice {
+    display: block;
+    flex-basis: 100%;
+    font-size: 12px;
+  }
+  .routeControls {
+    grid-template-columns: minmax(0, 1fr) 70px;
+  }
+  .routeRow {
+    padding-inline: 2px;
+    font-size: 12px;
+    grid-template-columns: 28px 1fr 80px;
+  }
+}
+
 </style>
   </head>
   <body>
@@ -4125,6 +4299,46 @@ const pageMessages = {
 };
 
 const gameMessages = {
+  // Redis partition editor
+  redisPartitions: ["Partitioning", "数据分区", "パーティショニング"],
+  redisStrategy: ["Routing strategy", "路由策略", "ルーティング方式"],
+  redisOwner: ["Owner", "所属机器", "担当サーバー"],
+  redisShared: ["Keys and TTLs survive resizing", "扩缩容保留键和过期时间", "台数を変更してもキーと TTL は保持されます"],
+  redisApplied: ["Routing updated", "已更新路由", "ルーティングを更新しました"],
+  redisMod: ["Hash modulo", "哈希取模", "ハッシュ剰余"],
+  redisRing: ["Consistent hashing", "一致性哈希", "コンシステントハッシュ"],
+  redisSlots: ["Redis Cluster slots", "Redis Cluster 哈希槽", "Redis Cluster スロット"],
+  redisRange: ["Key ranges", "按键范围", "キー範囲"],
+  redisCustom: ["Custom rule", "自定义分区函数", "カスタムルール"],
+  redisModInfo: ["Hash the full key and take the remainder modulo the server count. Resizing can move many keys.", "对完整键做哈希并按机器数取模。扩缩容时可能大量迁移。", "キー全体のハッシュを台数で割った余りを使います。台数の変更で多くのキーが移動することがあります。"],
+  redisRingInfo: ["The next virtual node clockwise owns the key. Keep the token count fixed to limit movement when scaling.", "顺时针找到的第一个虚拟节点持有该键。扩容时保持虚拟节点数不变可减少迁移。", "時計回りで次の仮想ノードがキーを担当します。拡張時に仮想ノード数を固定すると移動を抑えられます。"],
+  redisSlotsInfo: ["16,384 slots. Keys with the same {tag} share a slot. Set the first slot of each server after M01, in order.", "共 16,384 个槽。相同 {tag} 的键共用一个槽。按顺序填写 M02 及后续机器的起始槽。", "全 16,384 スロット。同じ {tag} のキーは同じスロットを使います。M02 以降の開始スロットを順番に指定します。"],
+  redisRangeInfo: ["Enter sorted strings in JSON. Each boundary starts the next server’s range. Keys are compared lexicographically.", "输入递增的 JSON 字符串数组。每个边界是下一台机器的起始键。按字典序比较。", "JSON 文字列を昇順に指定します。各境界は次のサーバーの開始キーです。辞書順で比較します。"],
+  redisCustomInfo: ["Restricted JavaScript. Return a zero-based index. Use key, prefix (before “:”), tag, slot, shards and hash().", "受限 JavaScript。返回从 0 开始的机器编号。可用 key、prefix（冒号前）、tag、slot、shards、hash()。", "制限付き JavaScript で 0 始まりの番号を返します。key、prefix（コロンの前）、tag、slot、shards、hash() を使えます。"],
+  redisFallback: ["Unseen keys with invalid results use hash modulo.", "新键返回无效结果时回退到哈希取模。", "新しいキーで結果が無効な場合はハッシュ剰余を使います。"],
+  redisBadTokens: ["Use 1 to 256 virtual nodes per server.", "每台机器的虚拟节点数应为 1 到 256。", "仮想ノード数は 1 台あたり 1〜256 です。"],
+  redisBadCuts: ["Use strictly increasing boundaries. Required count", "边界须严格递增，需要的数量为", "境界は昇順で重複なし。必要な個数"],
+  redisInvalidPlan: ["Invalid Redis routing strategy.", "无效的 Redis 路由策略。", "無効な Redis ルーティング方式です。"],
+  redisInvalidOwner: ["Return a server index in", "请返回范围内的整数", "整数で指定してください"],
+  redisTokens: ["Virtual nodes per server", "每台机器的虚拟节点数", "1 台あたりの仮想ノード数"],
+  redisBoundaries: ["Boundaries · JSON array", "分区边界 · JSON 数组", "境界値 · JSON 配列"],
+  redisLookup: ["Locate a key", "查询键的位置", "キーの配置を確認"],
+  redisDistribution: ["Key distribution", "键分布", "キー分布"],
+  redisExamples: ["192 sample keys", "192 个示例键", "192 件のサンプルキー"],
+  redisLive: ["Stored keys", "实际存储的键", "保存済みキー"],
+  redisObserved: ["Observed keys", "观测到的键", "観測されたキー"],
+  redisMove: ["Keys changing servers", "迁移键数", "移動するキー"],
+  redisCurrent: ["Current", "当前", "現在"],
+  redisProposed: ["Proposed", "预览", "変更後"],
+  redisApply: ["Apply routing", "应用分区策略", "ルーティングを適用"],
+  redisPreviewNote: ["Preview only. Applying updates simulated ownership immediately. Values and expiry times stay intact.", "仅预览。应用后立即改变模拟归属，不改变值及过期时间。", "プレビューです。適用すると担当が即時に変わります。値と有効期限は保持されます。"],
+  redisOne: ["Try 4 servers to see the distribution.", "试试 4 台机器，观察分布。", "4 台に増やして分布を確認しましょう。"],
+  redisSlot: ["Slot", "槽位", "スロット"],
+  redisMovedOnly: ["Moved keys only", "只看迁移的键", "移動するキーのみ"],
+  redisKeyList: ["Inspect keys", "查看键", "キー一覧"],
+  redisNoMoves: ["No keys moved", "没有键迁移", "移動するキーはありません"],
+  redisFilter: ["Filter keys", "筛选键", "キーの絞り込み"],
+  redisInvalidJSON: ["Enter boundaries as a JSON array.", "请输入 JSON 边界数组。", "境界を JSON 配列で入力してください。"],
   // app.js
   level: ["Level", "关卡", "ステージ"],
   systemReady: ["System ready", "系统已就绪", "準備完了"],
@@ -12294,6 +12508,143 @@ if (typeof module !== 'undefined')
 </script>
     <script>
 'use strict';
+// A component has a single logical keyspace. This plan assigns ownership and
+// traffic to machines without copying values into the graph or exported design.
+const redisRouting = (() => {
+  const policy = typeof module === 'undefined' ? { stableHash, compileBody } : require('./policy');
+  const labels = typeof module === 'undefined' ? ui : require('./messages').messagesFor('en');
+  const hash = policy.stableHash;
+  const encoder = new TextEncoder();
+  const example = 'return hash(tag) % shards;';
+  function tag(key) {
+    const left = key.indexOf('{');
+    const right = key.indexOf('}', left + 1);
+    return left >= 0 && right > left + 1 ? key.slice(left + 1, right) : key;
+  }
+  // Redis Cluster uses CRC16/XMODEM over UTF-8 bytes, with a hash tag exception.
+  function slot(key) {
+    let crc = 0;
+    for (const b of encoder.encode(tag(key))) {
+      crc ^= b << 8;
+      for (let i = 0; i < 8; i++) crc = ((crc << 1) ^ (crc & 32768 ? 0x1021 : 0)) & 65535;
+    }
+    return crc & 16383;
+  }
+  function defaults(mode, count) {
+    if (mode === 'ring') return { mode, vnodes: 128 };
+    if (mode === 'custom') return { mode, source: example };
+    if (mode === 'slots' || mode === 'range')
+      return {
+        mode,
+        cuts: Array.from({ length: count - 1 }, (_, i) =>
+          mode === 'slots'
+            ? Math.floor(((i + 1) * 16384) / count)
+            : String.fromCharCode(97 + Math.floor(((i + 1) * 26) / count))
+        ),
+      };
+    return { mode: 'mod' };
+  }
+  function create(count, config = { mode: 'mod' }) {
+    if (!Number.isInteger(count) || count < 1 || count > 16) throw Error(labels.enter116Servers);
+    const mode = config?.mode;
+    let pick,
+      plan = { mode };
+    if (mode === 'mod') pick = (key) => hash(key) % count;
+    else if (mode === 'ring') {
+      const v = config.vnodes;
+      if (!Number.isInteger(v) || v < 1 || v > 256) throw Error(labels.redisBadTokens);
+      plan.vnodes = v;
+      const ring = [];
+      for (let machine = 0; machine < count; machine++) {
+        for (let i = 0; i < v; i++) ring.push([hash('redis/' + machine + '/' + i), machine]);
+      }
+      ring.sort((a, b) => a[0] - b[0]);
+      pick = (key) => {
+        const h = hash(key);
+        let lo = 0,
+          hi = ring.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (ring[mid][0] < h) lo = mid + 1;
+          else hi = mid;
+        }
+        return ring[lo % ring.length][1];
+      };
+    } else if (mode === 'slots' || mode === 'range') {
+      const cuts = config.cuts;
+      if (
+        !Array.isArray(cuts) ||
+        cuts.length !== count - 1 ||
+        !cuts.every(
+          (x, i) =>
+            (mode === 'slots'
+              ? Number.isInteger(x) && x > 0 && x < 16384
+              : typeof x === 'string' && x.length > 0 && x.length <= 1024) &&
+            (!i || x > cuts[i - 1])
+        )
+      )
+        throw Error(labels.redisBadCuts + ' ' + (count - 1));
+      plan.cuts = cuts.slice();
+      pick = (key) => {
+        const value = mode === 'slots' ? slot(key) : key;
+        const i = plan.cuts.findIndex((c) => value < c);
+        return i < 0 ? count - 1 : i;
+      };
+    } else if (mode === 'custom' && typeof config.source === 'string') {
+      plan.source = config.source;
+      const fn = policy.compileBody(plan.source, [], ['key', 'prefix', 'tag', 'slot', 'shards']);
+      pick = (key) =>
+        fn.exec(
+          {},
+          { key, prefix: key.split(':', 1)[0], tag: tag(key), slot: slot(key), shards: count }
+        );
+    } else throw Error(labels.redisInvalidPlan);
+    function route(key) {
+      const i = pick(String(key));
+      if (!Number.isInteger(i) || i < 0 || i >= count)
+        throw Error(labels.redisInvalidOwner + ' 0–' + (count - 1));
+      return i;
+    }
+    // A conditional rule can still fail on a previously unseen key. Never lose
+    // the response of an already executed handler because of a reporting error.
+    function owner(key, onError) {
+      try {
+        return route(key);
+      } catch (error) {
+        onError?.(error);
+        return hash(key) % count;
+      }
+    }
+    return { plan, route, owner, count };
+  }
+  function compare(before, after, keys) {
+    const rows = Array.from({ length: Math.max(before.count, after.count) }, () => ({
+      before: 0,
+      after: 0,
+      incoming: 0,
+      outgoing: 0,
+    }));
+    let moved = 0;
+    for (const key of keys) {
+      const a = before.owner(key),
+        b = after.route(key);
+      rows[a].before++;
+      rows[b].after++;
+      if (a !== b) {
+        rows[a].outgoing++;
+        rows[b].incoming++;
+        moved++;
+      }
+    }
+    return { rows, moved };
+  }
+  return { create, defaults, compare, slot, tag };
+})();
+if (typeof module !== 'undefined') module.exports = redisRouting;
+
+</script>
+    <script>
+'use strict';
 if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('zh');
 // Cohorts represent simulated audiences, not distinct application accounts.
 const trafficModel = (() => {
@@ -12381,7 +12732,10 @@ const trafficModel = (() => {
     ].includes(op);
   function keyFor(kind, t, input, field) {
     const key = kind === 'mysql' ? input[field] ?? t.routeKey : t.routeKey;
-    return String(key ?? input.key ?? input.id ?? input.table ?? input[field] ?? ui.noKey).slice(0, 96);
+    return String(key ?? input.key ?? input.id ?? input.table ?? input[field] ?? ui.noKey).slice(
+      0,
+      kind === 'redis' ? 1024 : 96
+    );
   }
   // The challenge engine uses fractional demand, so round-robin front ends
   // divide each cohort evenly. SQL machines instead own specific shards.
@@ -12525,6 +12879,7 @@ const model =
     ? { compileNode, datasets, makeNode, stableHash, isSql, isStore, isCache, serviceOptions }
     : require('./policy.js');
 const trafficCore = typeof module === 'undefined' ? trafficModel : require('./traffic');
+const challengeRedis = typeof module === 'undefined' ? redisRouting : require('./redis');
 const parts = {
   redis: ['Redis', ui.memoryCache, 15500, 1, ui.placeAfterTheApiAndTune],
   mysql: ['MySQL', ui.relationalDb, 7800, 12, ui.tuneQueriesWithClusteredPrimaryKeys],
@@ -12709,7 +13064,11 @@ function simulate(graph, wave, index = 0, traceId = -1) {
         const writes = (count * (j.group || 1)) / fill.group;
         const cache = stats[fill.id];
         cache.fills = (cache.fills || 0) + writes;
-        cache.load += writes / cache.capacity;
+        if (fill.type === 'redis') {
+          const m = cache.machines[fill.machine];
+          trafficCore.visit(m, fill.key, true, writes, writes);
+          m.load = (m.work * cache.machines.length) / cache.capacity;
+        } else cache.load += writes / cache.capacity;
         delay += parts[fill.type][3];
         if (fill.from != null) {
           trafficCore.link({ lines }, fill.from, fill.id, writes, true, 0);
@@ -12985,6 +13344,19 @@ function simulate(graph, wave, index = 0, traceId = -1) {
     }
     s.load = work / capacity;
     if (type === 'redis') {
+      const count = trafficCore.sizeOf(n);
+      const router = challengeRedis.create(count, n.routing);
+      s.machines = Array.from({ length: count }, trafficCore.machine);
+      for (const j of input) {
+        j.redisOwner = router.owner(j.action.key);
+        trafficCore.visit(s.machines[j.redisOwner], String(j.action.key), j.req.write, j.count, j.count);
+      }
+      for (const machine of s.machines) {
+        machine.load = (machine.work * count) / capacity;
+        machine.wait = pressure(machine.load, 7) * machine.work;
+        machine.errors = machine.work * (1 - 1 / Math.max(1, machine.load));
+      }
+      s.load = Math.max(...s.machines.map((m) => m.load));
       const rank = (key) =>
         n.eviction === 'LFU'
           ? popularity.get(key)
@@ -13010,12 +13382,21 @@ function simulate(graph, wave, index = 0, traceId = -1) {
         send(n, targets, j);
         continue;
       }
-      const localLoad = type === 'kafka' ? s.stream[j.partition] / s.perPartition : s.load;
+      const localLoad =
+        type === 'redis'
+          ? s.machines[j.redisOwner].load
+          : type === 'kafka'
+          ? s.stream[j.partition] / s.perPartition
+          : s.load;
       const kept = j.count / Math.max(1, localLoad);
       s.dropped += j.count - kept;
       j.count = kept;
       j.time +=
-        type === 'kafka' ? parts[type][3] + pressure(localLoad, 7) + (n.acks === 'all' ? 5 : 1) : delay;
+        type === 'redis'
+          ? parts[type][3] + pressure(localLoad, 7)
+          : type === 'kafka'
+          ? parts[type][3] + pressure(localLoad, 7) + (n.acks === 'all' ? 5 : 1)
+          : delay;
       switch (type) {
         case 'api':
           j.project = a.project;
@@ -13088,6 +13469,8 @@ function simulate(graph, wave, index = 0, traceId = -1) {
               id: n.id,
               type,
               group: j.group || 1,
+              machine: j.redisOwner,
+              key: String(a.key),
               from: j.fallback?.from.id,
               parent: j.cacheFill,
             };
@@ -13128,6 +13511,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
   for (const n of nodes)
     if (n.id) {
       const s = stats[n.id];
+      if (n.type === 'redis') Object.assign(s, trafficCore.diagnose(s.machines));
       if (!s.machines) {
         const demand = s.fills ? { ...s, rps: s.rps + s.fills, writes: s.writes + s.fills } : s;
         s.machines = trafficCore.spread(n, demand, pressure(s.load, 7));
@@ -14191,7 +14575,7 @@ def sleep(ms):
           } else if (args.length)
             item.routeKey = String(
               n.kind === 'kafka' && op === 'produce' ? args[2] ?? args[0] : args[0]
-            ).slice(0, 96);
+            ).slice(0, n.kind === 'redis' ? 1024 : 96);
           traces.push(item);
           tick(ms);
           store(n).calls++;
@@ -15131,8 +15515,17 @@ function recordRequests(batch, audit) {
   const journal = projectJournal();
   if (!journalCursors.has(journal)) journalCursors.set(journal, new Map());
   const cursors = journalCursors.get(journal);
+  const routers = new Map();
   function assign(node, key) {
     const count = trafficModel.sizeOf(node);
+    if (node.type === 'redis') {
+      if (!routers.has(node.id)) routers.set(node.id, redisRouting.create(count, node.routing));
+      return routers
+        .get(node.id)
+        .owner(key, (e) =>
+          appendRecord(node.id, 'ROUTING', e.message + ' · ' + ui.redisFallback, 'WARN')
+        );
+    }
     if (!['api', 'etcd'].includes(node.type)) return stableHash(key) % count;
     const next = cursors.get(node.id) || 0;
     cursors.set(node.id, next + 1);
@@ -19250,6 +19643,7 @@ async function inspectStore(id, showLogs = false) {
   );
   bindLogs(n.id, showLogs);
   const filter = (val) => json(val).toLowerCase().includes($('filterStore').value.toLowerCase());
+  const owner = n.type === 'redis' ? redisRouting.create(trafficModel.sizeOf(n), n.routing).owner : null;
   function draw() {
     if (isDb) {
       const t = selection.find((t) => t.name === $('tableName').value);
@@ -19265,12 +19659,13 @@ async function inspectStore(id, showLogs = false) {
     } else {
       $('storeRows').innerHTML = s.items.length
         ? tableHTML(
-            ['Key', ui.type, 'Value', 'TTL', ui.size, ui.actions],
+            ['Key', ...(owner ? [ui.redisOwner] : []), ui.type, 'Value', 'TTL', ui.size, ui.actions],
             s.items
               .map(([key, x], i) => [key, x, i])
               .filter(filter)
               .map(([key, x, i]) => [
                 esc(key),
+                ...(owner ? ['M' + pad(owner(key) + 1)] : []),
                 esc(x.kind),
                 '<button class="cellValue" data-value="' +
                   i +
@@ -19915,6 +20310,8 @@ function readDesign(data) {
       const count = sql ? n.shards : n.servers;
       if (count != null && n.type !== 'etcd') trafficModel.resize(out, count);
     }
+    if (n.type === 'redis' && n.routing != null)
+      out.routing = redisRouting.create(trafficModel.sizeOf(out), n.routing).plan;
     ids.set(n.id, n.type);
     const kind = adapters[n.type];
     if (kind) {
@@ -20015,6 +20412,7 @@ if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('z
 // service paths through a deterministic, weighted discrete-event queue.
 const capacityModel = typeof module === 'undefined' ? trafficModel : require('./traffic');
 const routeHash = typeof module === 'undefined' ? stableHash : require('./policy').stableHash;
+const workloadRedis = typeof module === 'undefined' ? redisRouting : require('./redis');
 const faults = {
   none: ui.noFault,
   partition: ui.networkPartition,
@@ -20132,6 +20530,7 @@ function simulatePaths(steps, data, services, config) {
     s3: [64, 7],
   };
   const resources = {};
+  const routers = new Map();
   const create = (id, name, lanes, price) =>
     (resources[id] = { id, name, lanes, price, free: 0, work: 0, calls: 0, wait: 0, bytes: 0, peak: 0 });
   create('wire', ui.network, 1, config.bandwidth / 1000);
@@ -20146,6 +20545,7 @@ function simulatePaths(steps, data, services, config) {
       Math.max(1, members) * lanes,
       (price * count) / capacityModel.baseCount(type)
     );
+    if (type === 'redis') routers.set(id, workloadRedis.create(count, n.routing));
     r.members = members;
     r.cursor = 0;
     r.kind = n.kind || type;
@@ -20201,7 +20601,8 @@ function simulatePaths(steps, data, services, config) {
         key: capacityModel.keyFor(kind, t, step.input, step.businessKey),
         call: t,
       };
-      if (kind !== 'etcd') op.machine = routeHash(op.key) % resources[t.id].machines.length;
+      if (routers.has(t.id)) op.machine = routers.get(t.id).owner(op.key);
+      else if (kind !== 'etcd') op.machine = routeHash(op.key) % resources[t.id].machines.length;
       path.push(op);
       clock = t.time + t.ms;
     }
@@ -22133,6 +22534,232 @@ const kv = replicaStore([redis, redis_3, redis_4], ${w}, ${r}, ${repair});`;
 </script>
     <script>
 'use strict';
+const routingModes = {
+  mod: [ui.redisMod, ui.redisModInfo],
+  ring: [ui.redisRing, ui.redisRingInfo],
+  slots: [ui.redisSlots, ui.redisSlotsInfo],
+  range: [ui.redisRange, ui.redisRangeInfo],
+  custom: [ui.redisCustom, ui.redisCustomInfo],
+};
+const redisPlanName = (mode) => routingModes[mode][0];
+function redisTabs(editing) {
+  return `<div class="tabs redisTabs"><button id="serversTab" class="${
+    editing ? '' : 'on'
+  }" aria-pressed="${!editing}">${ui.servers3}</button>
+  <button id="routingTab" class="${editing ? 'on' : ''}" aria-pressed="${editing}">${
+    ui.redisPartitions
+  }</button></div>`;
+}
+function redisPartitionPanel(node, stat, state, next, back, apply) {
+  const current = redisRouting.create(trafficModel.sizeOf(node), node.routing);
+  const direct = proto && !state;
+  const live = direct
+    ? (storeState.stores[node.id]?.items || [])
+        .filter(([, v]) => v.expires == null || v.expires > storeState.time)
+        .map(([k]) => k)
+    : [...new Set((stat?.machines || []).flatMap((m) => [...m.keys.keys()]))];
+  const d = datasets[levelId];
+  const samples = d.rows.map((r) => (d.table === 'links' ? 'url:' : d.table + ':') + r[d.key]);
+  const sources = live.length
+    ? [['live', (direct ? ui.redisLive : ui.redisObserved) + ' · ' + live.length]]
+    : [];
+  sources.push(['sample', ui.redisExamples]);
+  const machine = (i) => 'M' + pad(i + 1);
+  arenaPage(
+    esc(node.alias === 'redis' ? 'Redis' : node.alias || 'Redis') + ' · ' + ui.redisPartitions,
+    `
+    ${redisTabs(true)}
+    <div class="routeGrid">
+      <section class="panel routeTools">
+        <div class="routeControls">
+        ${selectField(
+          ui.redisStrategy,
+          'redisStrategy',
+          Object.keys(routingModes).map((m) => [m, redisPlanName(m)]),
+          current.plan.mode
+        )}
+        ${selectField(
+          ui.servers3,
+          'redisCount',
+          Array.from({ length: 16 }, (_, i) => i + 1),
+          next
+        )}
+        </div>
+        <small id="routeHelp"></small>
+        <div id="routeOptions"></div>
+        <button class="blue" id="tryFour">${ui.redisOne} ↗</button>
+        <div class="routeLookup">
+          <label>${ui.redisLookup}<input id="locateKey" maxlength="1024" spellcheck="false"></label>
+          <div id="keyOwner" role="status"></div>
+        </div>
+        <small id="routeCost"></small>
+      </section>
+      <section class="panel routePreview">
+        <div class="rackBar"><h3>${ui.redisDistribution}</h3><select aria-label="${
+      ui.redisDistribution
+    }" id="keySource">${selectOpts(sources, sources[0][0])}</select></div>
+        <div id="movement"></div>
+        <div class="routeLegend"><span>${ui.redisCurrent}</span><span>${ui.redisProposed}</span></div>
+        <div id="distribution"></div>
+      </section>
+    </div>
+    <details class="routeKeys"><summary>${ui.redisKeyList}</summary>
+      <div class="rackBar"><input id="routeSearch" type="search" placeholder="${
+        ui.redisFilter
+      }" aria-label="${ui.redisFilter}"><label><input id="movedOnly" type="checkbox"> ${
+      ui.redisMovedOnly
+    }</label></div>
+      <div id="keyTable"></div>
+    </details>
+    <div class="studiofoot"><span id="routeNotice" role="status"></span>
+    ${action('cancelRouting', ui.cancel)}${action('applyRouting', ui.redisApply, true)}</div>`
+  );
+  const mode = $('redisStrategy'),
+    size = $('redisCount'),
+    lookup = $('locateKey'),
+    notice = $('routeNotice'),
+    submit = $('applyRouting');
+  const keys = () => ($('keySource').value === 'live' ? live : samples);
+  lookup.value = keys()[0];
+  let proposed;
+  const drafts = new Map();
+  function options() {
+    const count = +size.value;
+    const kind = mode.value;
+    const cacheKey = ['range', 'slots'].includes(kind) ? kind + count : kind;
+    let config =
+      kind === current.plan.mode && (!current.plan.cuts || count === current.count)
+        ? current.plan
+        : redisRouting.defaults(kind, count);
+    if (kind === 'range' && config !== current.plan && count > 1) {
+      const sorted = [...new Set(keys())].sort();
+      if (sorted.length >= count)
+        config.cuts = Array.from(
+          { length: count - 1 },
+          (_, i) => sorted[Math.floor(((i + 1) * sorted.length) / count)]
+        );
+    }
+    $('routeOptions').innerHTML =
+      kind === 'ring'
+        ? numberField(ui.redisTokens, 'routeOption', config.vnodes, 1, 256)
+        : kind === 'custom'
+        ? `<label>JavaScript<textarea id="routeOption" spellcheck="false" maxlength="3500"></textarea></label><small>${ui.redisFallback}</small>`
+        : config.cuts
+        ? `<label>${ui.redisBoundaries}<input id="routeOption" spellcheck="false" maxlength="18000"></label>`
+        : '';
+    $('routeHelp').textContent = routingModes[kind][1];
+    $('tryFour').hidden = count !== 1;
+    const field = $('routeOption');
+    if (field) {
+      field.value =
+        drafts.get(cacheKey) ?? config.source ?? config.vnodes ?? JSON.stringify(config.cuts);
+      field.oninput = () => {
+        drafts.set(cacheKey, field.value);
+        preview();
+      };
+    }
+    preview();
+  }
+  function read() {
+    const config = { mode: mode.value };
+    const value = $('routeOption')?.value;
+    if (config.mode === 'ring') config.vnodes = Number(value);
+    if (config.mode === 'custom') config.source = value;
+    if (['range', 'slots'].includes(config.mode)) {
+      try {
+        config.cuts = JSON.parse(value);
+      } catch {
+        throw Error(ui.redisInvalidJSON);
+      }
+    }
+    return redisRouting.create(+size.value, config);
+  }
+  function listKeys() {
+    const text = $('routeSearch').value;
+    const rows = [];
+    if (proposed)
+      for (const key of keys()) {
+        if (!key.includes(text)) continue;
+        const a = current.owner(key),
+          b = proposed.owner(key);
+        if ($('movedOnly').checked && a === b) continue;
+        rows.push([
+          '<button class="blue" data-probe="' + esc(key) + '">' + esc(key) + '</button>',
+          machine(a),
+          machine(b),
+        ]);
+      }
+    $('keyTable').innerHTML = tableHTML(['Key', ui.redisCurrent, ui.redisProposed], rows);
+    $('keyTable')
+      .querySelectorAll('[data-probe]')
+      .forEach(
+        (b) =>
+          (b.onclick = () => {
+            lookup.value = b.dataset.probe;
+            preview();
+            lookup.focus();
+          })
+      );
+  }
+  function preview() {
+    submit.disabled = true;
+    const key = lookup.value;
+    $('routeCost').textContent = window.economy.preview(node, +size.value);
+    try {
+      proposed = read();
+      const b = proposed.route(key);
+      for (const k of live) proposed.route(k);
+      const { rows, moved } = redisRouting.compare(current, proposed, keys());
+      const slot =
+        proposed.plan.mode === 'slots' ? ' · ' + ui.redisSlot + ' ' + redisRouting.slot(key) : '';
+      $('keyOwner').innerHTML = `<span>${machine(current.owner(key))}</span> → <b>${machine(
+        b
+      )}</b>${slot}`;
+      $('movement').innerHTML = `<strong>${moved} / ${keys().length}</strong> ${ui.redisMove} · ${pct(
+        moved / keys().length
+      )}`;
+      const max = Math.max(...rows.flatMap((r) => [r.before, r.after]), 1);
+      $('distribution').innerHTML = rows
+        .map(
+          (r, i) => `<div class="routeRow ${i === b ? 'target' : ''}">
+        <b>${machine(i)}</b>
+        <div><i style="width:${(100 * r.before) / max}%"></i><i style="width:${
+            (100 * r.after) / max
+          }%"></i></div>
+        <span>${r.before} → ${r.after}</span></div>`
+        )
+        .join('');
+      notice.textContent = state ? ui.rerunLoadTestAfterApplyingPaused : ui.redisPreviewNote;
+      notice.classList.remove('yellow');
+      submit.disabled =
+        current.count === proposed.count &&
+        JSON.stringify(current.plan) === JSON.stringify(proposed.plan);
+    } catch (error) {
+      proposed = null;
+      for (const id of ['keyOwner', 'movement', 'distribution']) $(id).replaceChildren();
+      notice.textContent = error.message;
+      notice.classList.add('yellow');
+    }
+    if (document.querySelector('.routeKeys').open) listKeys();
+  }
+  $('routeSearch').oninput = $('movedOnly').onchange = listKeys;
+  document.querySelector('.routeKeys').ontoggle = listKeys;
+  $('serversTab').onclick = $('cancelRouting').onclick = back;
+  $('tryFour').onclick = () => {
+    size.value = '4';
+    options();
+  };
+  mode.onchange = size.onchange = options;
+  $('keySource').onchange = lookup.oninput = preview;
+  submit.onclick = () => {
+    if (proposed) apply(proposed.count, proposed.plan, notice);
+  };
+  options();
+}
+
+</script>
+    <script>
+'use strict';
 // The three modes report different evidence: actual local request traces,
 // weighted benchmark samples, or per-second challenge summaries.
 function manualFleet(node) {
@@ -22224,9 +22851,11 @@ function replayJournal(state, node, which) {
 function serverFleet(node, state, showShard, chosen, message = '') {
   const id = node.id,
     api = node.type === 'api',
-    sql = isSql(node.type);
+    sql = isSql(node.type),
+    redis = node.type === 'redis';
   const current = state?.frames[state.index],
-    direct = proto && !state;
+    direct = proto && !state,
+    metricsAvailable = (sql || redis) && !direct;
   const stat = direct ? manualFleet(node) : current ? current.stats[id] : report.stats[id];
   const count = trafficModel.sizeOf(node),
     list = stat?.machines || Array.from({ length: count }, trafficModel.machine);
@@ -22247,6 +22876,8 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   const hint =
     node.type === 'etcd'
       ? ui.oddMembersMajorityConfirmation
+      : redis
+      ? redisPlanName(node.routing?.mode || 'mod') + ' · ' + ui.redisShared
       : sql
       ? proto
         ? ui.hashByBusinessKeyIndependentQueue
@@ -22284,6 +22915,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   arenaPage(
     esc(name) + ` ${ui.servers}`,
     `<div class="fleetPage">
+    ${redis ? redisTabs(false) : ''}
     <div class="rackBar">
      <div><h3>${count} ${count === 1 ? ui.singleServer : ui.servers2} <small>${healthy} ${ui.healthy2} ${
       count - healthy
@@ -22306,7 +22938,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     <div class="rackSelection"><b id="hostLabel"></b><div class="tabs"><button id="hostLogs">${
       ui.serverLogs
     }</button>${
-      sql && !direct ? action('hostMetrics', ui.loadHotKeys) : ''
+      metricsAvailable ? action('hostMetrics', ui.loadHotKeys) : ''
     }</div><button id="focusPeak">${direct ? ui.recentIssues : ui.busiestServer} ↘</button></div>
     <div id="machineDetail"></div>
     <details class="rackRules"><summary>${ui.healthAndCapacity}</summary><p>${
@@ -22362,7 +22994,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     $('hostLogs').classList.toggle('on', !metrics);
     $('hostMetrics')?.classList.toggle('on', metrics);
     if (metrics) {
-      showShard(node, stat, i, state ? null : (key) => lab('data', id, String(key)));
+      showShard(node, stat, i, state || redis ? null : (key) => lab('data', id, String(key)));
       return;
     }
     const rows = direct
@@ -22387,30 +23019,48 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   $('hostLogs').onclick = () => selectHost(selected);
   if ($('hostMetrics')) $('hostMetrics').onclick = () => selectHost(selected, true);
   $('focusPeak').onclick = () => {
-    selectHost(peak, sql && !direct);
+    selectHost(peak, metricsAvailable);
     document.querySelector('[data-machine="' + peak + '"]').scrollIntoView({ block: 'nearest' });
   };
-  selectHost(selected, sql && !direct);
-  $('scaleApply').onclick = async () => {
+  selectHost(selected, metricsAvailable);
+  const openPlan = () =>
+    redisPartitionPanel(
+      node,
+      stat,
+      state,
+      +countInput.value,
+      () => serverFleet(node, state, showShard, selected),
+      applyScale
+    );
+  if (redis) $('routingTab').onclick = openPlan;
+  $('scaleApply').onclick = () => {
+    if (redis && ['range', 'slots', 'custom'].includes(node.routing?.mode)) return openPlan();
+    applyScale(+countInput.value);
+  };
+  async function applyScale(next, plan, notice = info) {
     if (processing) return;
-    const next = +countInput.value;
     const trial = structuredClone(graph);
-    const msg = name + ` ${ui.scaledTo} ` + next + ` ${ui.servers5}`;
+    const msg = plan
+      ? ui.redisApplied + ' · ' + redisPlanName(plan.mode) + ' · ' + next + ' × Redis'
+      : name + ' ' + ui.scaledTo + ' ' + next + ' ' + ui.servers5;
     try {
       trafficModel.resize(
         trial.nodes.find((n) => n.id === id),
         next
       );
+      if (plan) trial.nodes.find((n) => n.id === id).routing = plan;
       if (!proto) simulate(trial, currentSample(), waveId);
       checkpoint();
       trafficModel.resize(node, next);
-      if (proto) appendRecord(id, 'SCALE', count + ' → ' + next + ` ${ui.servers5}`);
+      if (plan) node.routing = plan;
+      if (proto && plan) appendRecord(id, 'ROUTING', msg);
+      if (proto && next !== count) appendRecord(id, 'SCALE', count + ' → ' + next + ` ${ui.servers5}`);
       commit(msg);
       if (state) {
-        info.textContent = ui.rerunningLoadTestWithNewConfiguration;
-        $('scaleApply').disabled = true;
+        notice.textContent = ui.rerunningLoadTestWithNewConfiguration;
+        $(plan ? 'applyRouting' : 'scaleApply').disabled = true;
         const result = await runBenchmark(state.result.config, state.result.setup);
-        if (!info.isConnected || !$('modal').open) return;
+        if (!notice.isConnected || !$('modal').open) return;
         const cache = (arenaStats[ident()] ||= {});
         cache.last = result;
         window.belts.resume(result, state.index);
@@ -22425,12 +23075,12 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       } else
         serverFleet(node, null, showShard, Math.min(next - 1, next > count ? count : selected), msg);
     } catch (err) {
-      if (!info.isConnected) return;
-      if (trafficModel.sizeOf(node) !== count)
+      if (!notice.isConnected) return;
+      if (trafficModel.sizeOf(node) !== count || (plan && node.routing === plan))
         serverFleet(node, null, showShard, 0, msg + `${ui.retestFailed} ` + err.message);
-      else info.textContent = err.message;
+      else notice.textContent = err.message;
     }
-  };
+  }
   $('backBelts').onclick = closeDialog;
   $('openStore').onclick = () => {
     if (!proto) return lab('edit', id);
@@ -22479,7 +23129,7 @@ window.belts = (() => {
     lastTime = 0;
   const active = () => replay?.frames[replay.index];
   const population = () => active()?.clients ?? trafficModel.snapshot(proto ? manual : waveAudience);
-  const machineName = (n, i) => 'DB' + pad(n.id) + '-M' + pad(i + 1);
+  const machineName = (n, i) => (n.type === 'redis' ? 'REDIS' : 'DB') + pad(n.id) + '-M' + pad(i + 1);
   const writeOp = trafficModel.isWrite;
   function layout() {
     rails = Array.from(document.querySelectorAll('[data-edge]'), (g) => {
@@ -23124,7 +23774,9 @@ window.belts = (() => {
             entries
               .slice(0, 10)
               .map((v, k) => [
-                '<button class="blue" data-hotkey="' + k + '">' + esc(v.key) + ' ↗</button>',
+                node.type === 'redis' && !replay
+                  ? esc(v.key)
+                  : '<button class="blue" data-hotkey="' + k + '">' + esc(v.key) + ' ↗</button>',
                 metric(v.rate - v.writes),
                 metric(v.writes),
                 pct(v.work / m.work),
