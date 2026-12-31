@@ -48,13 +48,13 @@ function recordRequests(batch, audit) {
       const msg = internal
         ? frame.args
         : (frame.origin
-            ? '回源 · '
+            ? `${ui.originFetch} `
             : frame.negative
-            ? '负缓存 · '
+            ? `${ui.negativeCache} `
             : frame.fill
-            ? '回填 · '
+            ? `${ui.cacheFill} `
             : frame.loaderError
-            ? '回源失败 · '
+            ? `${ui.originFetchFailed} `
             : '') +
           frame.args +
           ' → ' +
@@ -114,11 +114,16 @@ function logClock(time) {
 }
 function logPanel(container, rows, journal = null, note = '') {
   let focus = '';
-  container.innerHTML = `<div class="logToolbar"><select aria-label="日志级别" id="severity"><option value="">全部级别</option><option>ERROR</option><option>WARN</option><option>INFO</option></select><input type="search" aria-label="搜索日志" id="logSearch" placeholder="搜索操作、Key 或请求编号"><button id="logBack" hidden>返回实例</button><small id="logCount"></small></div><div id="logLines"></div><p class="logNote">${
-    note ||
-    (journal
-      ? '每个实例保留本页最近 250 条。点击请求编号查看跨服务日志。时间为沙盘时钟，长内容会截断。'
-      : '流量挑战按模拟秒记录已部署实例的汇总数据。逐次调用请在原型沙盘中查看。')
+  container.innerHTML = `<div class="logToolbar"><select aria-label="${
+    ui.logLevel
+  }" id="severity"><option value="">${
+    ui.allLevels
+  }</option><option>ERROR</option><option>WARN</option><option>INFO</option></select><input type="search" aria-label="${
+    ui.searchLogs
+  }" id="logSearch" placeholder="${ui.searchByOperationKeyOrRequest}"><button id="logBack" hidden>${
+    ui.backToInstance
+  }</button><small id="logCount"></small></div><div id="logLines"></div><p class="logNote">${
+    note || (journal ? ui.eachInstanceRetainsTheLast250 : ui.trafficChallengesRecordAggregatedDataOf)
   }</p>`;
   const name = (id) => {
     const n = findNode(id);
@@ -134,7 +139,7 @@ function logPanel(container, rows, journal = null, note = '') {
           (!level || level === r.level) && (!query || JSON.stringify(r).toLowerCase().includes(query))
       )
       .sort((a, b) => (focus ? a.time - b.time : b.time - a.time));
-    $('logCount').textContent = (focus ? focus + ' · ' : '') + filtered.length + ' 条';
+    $('logCount').textContent = (focus ? focus + ' · ' : '') + filtered.length + ` ${ui.items}`;
     $('logBack').hidden = !focus;
     $('logLines').innerHTML =
       filtered
@@ -163,12 +168,12 @@ function logPanel(container, rows, journal = null, note = '') {
         .join('') ||
       '<p class="logEmpty">' +
         (selected.length
-          ? '没有符合条件的记录。'
+          ? ui.noRecordsMatchTheCriteria
           : note
-          ? '这台机器暂无日志。'
+          ? ui.noLogsAvailableForThisServer
           : journal
-          ? '该实例尚无日志。发送调用它的请求后，再来查看。'
-          : '开始流量挑战后，这里会按秒记录负载和运行情况。') +
+          ? ui.noLogsAvailableForThisInstance
+          : ui.afterStartingTheTrafficChallengeLoad) +
         '</p>';
     container.querySelectorAll('[data-logtrace]').forEach(
       (b) =>
@@ -195,7 +200,7 @@ function logTabs(title) {
     title +
     '</button><button id="showLogs">' +
     icon('terminal', 15) +
-    ' 后台日志 <span id="recordCount"></span></button></div><div id="logView" hidden></div>'
+    ` ${ui.serviceLogs} <span id="recordCount"></span></button></div><div id="logView" hidden></div>`
   );
 }
 function bindLogs(id, initial = false) {
@@ -223,28 +228,28 @@ function sampleServiceLogs() {
     const rows = waveRecords.get(key);
     const fault =
       s.denied > 0
-        ? '无多数派'
+        ? ui.noQuorum2
         : s.conflicts > 0
-        ? '对象键冲突'
+        ? ui.objectKeyConflict
         : s.load > 1
-        ? '超出容量'
+        ? ui.exceedsCapacity
         : s.load > 0.95
-        ? '负载偏高'
-        : '运行采样';
+        ? ui.highLoad
+        : ui.sample2;
     rows.push({
       time: elapsed * 1000,
       op: fault,
       path: currentWave()[0],
-      level: s.denied > 0 || s.load > 1 ? 'ERROR' : fault === '运行采样' ? 'INFO' : 'WARN',
+      level: s.denied > 0 || s.load > 1 ? 'ERROR' : fault === ui.sample2 ? 'INFO' : 'WARN',
       detail: [
         fmt(s.rps) + ' RPS',
-        '负载 ' + metric(s.load * 100) + '%',
+        `${ui.load} ` + metric(s.load * 100) + '%',
         ...[
-          ['reads', '读'],
-          ['writes', '写'],
-          ['dropped', '丢弃'],
-          ['conflicts', '冲突'],
-          ['denied', '拒绝'],
+          ['reads', ui.read],
+          ['writes', ui.write],
+          ['dropped', ui.discard],
+          ['conflicts', ui.conflict],
+          ['denied', ui.reject],
         ]
           .filter(([k]) => s[k] > 0)
           .map(([k, label]) => label + ' ' + metric(s[k]) + '/s'),
@@ -265,16 +270,16 @@ function sampleServiceLogs() {
         level: ['hot', 'offline'].includes(color) ? 'ERROR' : color === 'warm' ? 'WARN' : 'INFO',
         detail:
           fmt(m.reads + m.writes) +
-          ' RPS · 负载 ' +
+          ` ${ui.rpsLoad} ` +
           pct(m.load) +
-          ' · 读 ' +
+          ` ${ui.read2} ` +
           metric(m.reads) +
-          '/s · 写 ' +
+          `${ui.sWrite} ` +
           metric(m.writes) +
-          '/s · 失败 ' +
+          `${ui.sFailed} ` +
           metric(m.errors) +
           '/s' +
-          (top ? ' · 热键 ' + top.key : ''),
+          (top ? ` ${ui.hotKey} ` + top.key : ''),
       });
       if (history.length > 120) history.shift();
     });

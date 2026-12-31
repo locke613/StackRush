@@ -35,20 +35,20 @@ function lab(tab, id, hotKey) {
   let live, before, failed, compareResult;
   const dirty = () => JSON.stringify(draft) !== JSON.stringify(graph);
   openDialog(
-    icon('code', 22) + ' 工程工作台',
+    icon('code', 22) + ` ${ui.designWorkbench}`,
     `
    <div class="labbar"><div class="tabs" id="tabs"></div>
-   <select id="profile" aria-label="预览流量"><option value="-1">当前流量 · ${fmt(
-     report.rps
-   )} RPS</option>
+   <select id="profile" aria-label="${ui.previewTraffic}"><option value="-1">${ui.currentTraffic2} ${fmt(
+      report.rps
+    )} RPS</option>
    ${level.waves
      .map((w, i) => `<option value="${i}">${w[0]} · ${fmt(w[1])} RPS</option>`)
      .join('')}</select></div>
    <div id="pane"></div>
    <div class="labfoot"><span id="feedback" role="status"></span>${action(
      'benchmark',
-     '对照压测'
-   )}${action('deploy', '部署改动', true)}</div>`
+     ui.compareTests
+   )}${action('deploy', ui.deployChanges, true)}</div>`
   );
   $('modal').classList.add('lab');
   $('profile').onchange = () => {
@@ -71,20 +71,21 @@ function lab(tab, id, hotKey) {
       live = null;
     }
     $('feedback').textContent =
-      failed || (dirty() ? '草稿 · 关闭后放弃未部署的改动' : '当前部署 · 模拟已暂停');
+      failed ||
+      (dirty() ? ui.draftClosingDiscardsUndeployedChanges : ui.currentDeploymentSimulationPaused);
     $('feedback').className = failed ? 'red' : dirty() ? 'yellow' : '';
     $('deploy').disabled = !!failed || !dirty();
     $('benchmark').disabled = !!failed;
   }
   function tabs() {
     $('tabs').innerHTML = [
-      ['summary', '运行概览'],
-      ...(db ? [['machines', '机器']] : []),
-      ['data', '数据样本'],
-      ['edit', '组件代码'],
-      ['schema', '表结构'],
-      ['result', '压测结果'],
-      ['logs', '后台日志'],
+      ['summary', ui.overview],
+      ...(db ? [['machines', ui.servers6]] : []),
+      ['data', ui.samples],
+      ['edit', ui.componentCode],
+      ['schema', ui.schema],
+      ['result', ui.results],
+      ['logs', ui.serviceLogs],
     ]
       .map(
         ([key, title]) =>
@@ -103,19 +104,20 @@ function lab(tab, id, hotKey) {
     );
   }
   function shards(s) {
-    if (!s) return '<p>画布中没有数据库。</p>';
-    return `<div class="row shardtitle"><b>分区负载 · ${s.shards.length} 个</b><small>读扇出 ×${
-      s.fanout
-    } · 容量 ${fmt(s.capacity)}</small></div>
+    if (!s) return `<p>${ui.addADatabaseToTheCanvas}</p>`;
+    return `<div class="row shardtitle"><b>${ui.partitionLoad} ${s.shards.length} ${
+      ui.shards
+    }</b><small>${ui.readFanOut}${s.fanout} ${ui.capacity} ${fmt(s.capacity)}</small></div>
     <div class="shardlist">${s.shards
       .map(
         (h, i) =>
-          `<button class="shard" data-part="${i}" title="查看分区样本"><code>P${pad(i)}</code>${rectBar(
-            h.load,
-            loadColor(h.load)
-          )}<strong style="color:${loadColor(h.load)}">${pct(h.load)}</strong><small>${
-            h.rows
-          } 行 · ${fmt(h.reads)} 读 / ${fmt(h.writes)} 写</small></button>`
+          `<button class="shard" data-part="${i}" title="${ui.viewPartitionSamples}"><code>P${pad(
+            i
+          )}</code>${rectBar(h.load, loadColor(h.load))}<strong style="color:${loadColor(h.load)}">${pct(
+            h.load
+          )}</strong><small>${h.rows} ${ui.fragment3} ${fmt(h.reads)} ${ui.read4} ${fmt(h.writes)} ${
+            ui.write
+          }</small></button>`
       )
       .join('')}</div>`;
   }
@@ -123,21 +125,23 @@ function lab(tab, id, hotKey) {
     if (!s) return '';
     const a = s.schema;
     const plan = a.covering && !s.projected ? 'Index Scan' : a.plan;
-    return `<div class="query"><small>查询路径 · ${esc(d.table)}</small><code>SELECT ${
+    return `<div class="query"><small>${ui.queryPath} ${esc(d.table)}</small><code>SELECT ${
       s.projected ? d.payload : '*'
     } FROM ${d.table} WHERE ${d.key} = ?</code>
-     <b>${plan}${s.projected && s.full ? ' · 部分请求取整行' : ''} ${
-      a.index ? ' · ' + esc(a.index.name) : ' · 全表扫描'
+     <b>${plan}${s.projected && s.full ? ` ${ui.someReadsNeedARowLookup}` : ''} ${
+      a.index ? ' · ' + esc(a.index.name) : ` ${ui.fullTableScan}`
     }</b>
-     <small>行宽 ${a.bytes} B　索引 ${a.indexBytes} B / 行　写入开销 ${metric(a.write)}×</small>
+     <small>${ui.rowWidth} ${a.bytes} ${ui.bIndex} ${a.indexBytes} ${ui.bRowWriteOverhead} ${metric(
+      a.write
+    )}×</small>
      <div>${
        s.fanout > 1
-         ? '查询缺少分区键，每次读取都会广播。'
+         ? ui.theQueryLacksThePartitionKey
          : !a.index
-         ? '查询列缺少前导索引，读取成本较高。'
+         ? ui.noIndexStartsWithTheQuery
          : s.load > 0.9
-         ? '最忙分区接近饱和，检查写入分布和批量大小。'
-         : '可定向路由，检查索引维护对写入的影响。'
+         ? ui.theBusiestShardIsNearCapacity
+         : ui.readsTargetASingleShardCompare
      }</div></div>`;
   }
   function connectBars() {
@@ -156,28 +160,30 @@ function lab(tab, id, hotKey) {
     const s = live.stats[db?.id],
       tot = live.rps;
     $('pane').innerHTML = `<div class="labmetrics">${card(
-      '成功率',
+      ui.success,
       metric(live.success) + '%',
-      '正常流量'
-    )}${card('P95 延迟', live.p95 + ' ms', '成功请求')}${card(
-      '写入成功率',
+      ui.normalTraffic
+    )}${card(ui.p95Latency, live.p95 + ' ms', ui.successfulRequests)}${card(
+      ui.writeSuccess,
       metric(live.writeSuccess) + '%',
-      fmt(live.writeRps) + ' 次 / 秒'
-    )}${card('存储传输', metric(live.bytes / 1024) + ' KB/s', '读取与写入')}</div>
+      fmt(live.writeRps) + ` ${ui.requestsSec2}`
+    )}${card(ui.storageTransfer, metric(live.bytes / 1024) + ' KB/s', ui.readWrite)}</div>
     <div class="labcols"><section class="panel">
-    <b>请求分布</b><div class="mix">${[
+    <b>${ui.requestDistribution}</b><div class="mix">${[
       [live.readRps, '#54daff'],
       [live.writeRps, '#ae8afa'],
       [live.botRps, '#ff8292'],
     ]
       .map(([x, c]) => `<div style="background:${c};width:${(100 * x) / tot}%"></div>`)
       .join('')}</div>
-    <div class="legend"><span class="blue">读取 ${fmt(
+    <div class="legend"><span class="blue">${ui.read5} ${fmt(
       live.readRps
-    )}</span><span style="color:var(--purple)">写入 ${fmt(
+    )}</span><span style="color:var(--purple)">${ui.writes} ${fmt(
       live.writeRps
-    )}</span><span class="red">异常 ${fmt(live.botRps)}</span></div>
-    <div class="nodegrid"><small>组件</small><small>流入 / 秒</small><small>负载</small><small>丢弃 / 秒</small>
+    )}</span><span class="red">${ui.error2} ${fmt(live.botRps)}</span></div>
+    <div class="nodegrid"><small>${ui.component}</small><small>${ui.inflowSec}</small><small>${
+      ui.load
+    }</small><small>${ui.droppedSec}</small>
     ${draft.nodes
       .slice(1)
       .map((node) => {
@@ -189,15 +195,16 @@ function lab(tab, id, hotKey) {
         )}</span><span>${fmt(a.dropped)}</span>`;
       })
       .join('')}</div>
-    <div class="notes">缓存键冲突 ${metric(live.collision)} 次/s　过期读 ${metric(
+    <div class="notes">${ui.cacheKeyConflict} ${metric(live.collision)} ${ui.sStaleReads} ${metric(
       live.stale
-    )} 次/s<br>异常拦截 ${
-      live.botRps ? metric(live.block) + '%' : '—'
-    }　点击组件名称修改实现</div></section>
+    )} ${ui.reqS}<br>${ui.botBlockRate2} ${live.botRps ? metric(live.block) + '%' : '—'}　${
+      ui.clickComponentNameToModifyImplementation
+    }</div></section>
     <section class="panel">${dbPicker()}${
       s
         ? shards(s) + plans(s) + serviceStats(db, s)
-        : draft.nodes.map((t) => serviceStats(t, live.stats[t.id])).join('') || '<p>暂无存储指标</p>'
+        : draft.nodes.map((t) => serviceStats(t, live.stats[t.id])).join('') ||
+          `<p>${ui.noStorageMetricsAvailable}</p>`
     }</section></div>`;
     connectBars();
     bindPicker();
@@ -214,7 +221,7 @@ function lab(tab, id, hotKey) {
   function dbPicker() {
     if (dbs.length <= 1) return '';
     return (
-      '<select id="dbPicker" aria-label="选择数据库">' +
+      `<select id="dbPicker" aria-label="${ui.database2}">` +
       dbs
         .map(
           (a) =>
@@ -236,14 +243,24 @@ function lab(tab, id, hotKey) {
   function data() {
     const s = live.stats[db?.id];
     if (!s || part >= s.shards.length) part = -1;
-    $('pane').innerHTML = `<div class="tabletools"><b>${d.table} · ${
-      d.rows.length
-    } 行</b>${dbPicker()}<input type="search" id="search" placeholder="筛选字段值" aria-label="筛选字段值">
-    <select id="part" aria-label="分区"><option value="-1">全部分区</option>${
+    $('pane').innerHTML = `<div class="tabletools"><b>${d.table} · ${d.rows.length} ${
+      ui.row
+    }</b>${dbPicker()}<input type="search" id="search" placeholder="${
+      ui.filterFieldValues
+    }" aria-label="${ui.filterFieldValues}">
+    <select id="part" aria-label="${ui.partition}"><option value="-1">${ui.allPartitions}</option>${
       s ? s.shards.map((_, i) => `<option value="${i}">P${pad(i)}</option>`).join('') : ''
     }</select>
-    <select id="sort" aria-label="排序"><option value="rps">流量降序</option><option value="id">ID 升序</option><option value="tenant_id">租户排序</option></select></div>
-    <div id="records"></div><div id="trace"></div><div class="row pages"><small>点 RPS 查看请求路径 · 含异常流量</small><button id="prev">上一页</button><span id="number"></span><button id="nextPage">下一页</button></div>`;
+    <select id="sort" aria-label="${ui.sort}"><option value="rps">${
+      ui.traffic2
+    }</option><option value="id">${ui.id}</option><option value="tenant_id">${
+      ui.tenant
+    }</option></select></div>
+    <div id="records"></div><div id="trace"></div><div class="row pages"><small>${
+      ui.viewRequestPathByRpsIncludes
+    }</small><button id="prev">${
+      ui.previousPage
+    }</button><span id="number"></span><button id="nextPage">${ui.nextPage}</button></div>`;
     bindPicker();
     function refresh() {
       const ids = d.rows
@@ -260,11 +277,11 @@ function lab(tab, id, hotKey) {
       page = Math.min(page, count - 1);
       $('prev').disabled = page === 0;
       $('nextPage').disabled = page === count - 1;
-      $('number').textContent = page + 1 + ' / ' + count + ' · ' + ids.length + ' 条';
+      $('number').textContent = page + 1 + ' / ' + count + ' · ' + ids.length + ` ${ui.items}`;
       $('records').innerHTML = tableHTML(
         [
           'RPS',
-          '分区',
+          ui.partition,
           ...d.fields.map((k) => {
             const col = s?.schema.columns.find((c) => c.key === k);
             return (
@@ -290,13 +307,20 @@ function lab(tab, id, hotKey) {
             const i = +b.dataset.trace;
             const tr = simulate(draft, wave(), selected(), i).trace;
             $('trace').innerHTML =
-              '<div class="row"><b>请求路径 · ' +
+              `<div class="row"><b>${ui.requestPath} ` +
               esc(d.rows[i][d.key]) +
-              '</b><button id="hideTrace">收起</button></div>' +
+              `</b><button id="hideTrace">${ui.collapse}</button></div>` +
               tableHTML(
-                ['类型', '来源速率', '组件', '请求 / 秒', '累计 ms', '处理结果'],
+                [
+                  ui.type,
+                  ui.sourceRate,
+                  ui.component,
+                  ui.requestsSec,
+                  ui.cumulativeMs,
+                  ui.processingResult,
+                ],
                 tr.map((t) => [
-                  { read: '读取', write: '写入', bot: '异常' }[t.kind],
+                  { read: ui.read5, write: ui.writes, bot: ui.error2 }[t.kind],
                   t.rate,
                   parts[draft.nodes.find((c) => c.id === t.node).type][0] + ' #' + t.node,
                   metric(t.count),
@@ -364,52 +388,58 @@ function lab(tab, id, hotKey) {
     switch (node.type) {
       case 'redis':
         return info(
-          node.eviction + ' · ' + s.resident + ' / ' + node.entries + ' 键驻留',
-          s.excluded + ' 个键未驻留 · 命中 ' + pct(s.hit)
+          node.eviction + ' · ' + s.resident + ' / ' + node.entries + ` ${ui.keyResidency}`,
+          s.excluded + ` ${ui.keysNotResidentHit} ` + pct(s.hit)
         );
       case 'cdn':
         return info(
-          (node.regions || 1) + ' 个边缘区域 · 命中 ' + pct(s.hit),
-          '更多区域缩短网络路径，但分散热点流量。'
+          (node.regions || 1) + ` ${ui.edgeRegionsHit} ` + pct(s.hit),
+          ui.moreRegionsShortenNetworkPathsBut
         );
       case 'etcd':
         return info(
-          '在线 ' + s.online + ' / ' + node.members + ' · 多数派需要 ' + s.quorum + ' 个成员',
-          (s.online >= s.quorum ? '可提交' : '无法提交') +
-            ' · 拒绝 ' +
+          `${ui.online} ` +
+            s.online +
+            ' / ' +
+            node.members +
+            ` ${ui.majorityRequired} ` +
+            s.quorum +
+            ` ${ui.members}`,
+          (s.online >= s.quorum ? ui.canCommit : ui.cannotCommit) +
+            ` ${ui.denied} ` +
             fmt(s.denied) +
-            ' 次/s · 本地读 ' +
+            ` ${ui.sLocalReads} ` +
             fmt(s.localReads) +
-            ' 次/s · 旧读 ' +
+            ` ${ui.sStaleReads2} ` +
             metric(s.stale) +
-            ' 次/s'
+            ` ${ui.reqS}`
         );
       case 'mysql':
         return info(
-          'InnoDB · 缓冲池覆盖 ' + pct(s.poolHit),
-          '工作集 ' + s.pages + ' 页 · 二级索引计入主键存储成本。'
+          `${ui.innodbBufferPoolCoverage} ` + pct(s.poolHit),
+          `${ui.workingSet} ` + s.pages + ` ${ui.pageSecondaryIndexesCountTowardPrimary}`
         );
       case 'kafka':
         return (
           info(
-            '写入 ' + fmt(s.writes) + ' 条/s · acks = ' + node.acks,
-            '平均批次 ' +
+            `${ui.writes} ` + fmt(s.writes) + ` ${ui.reqSAcks} ` + node.acks,
+            `${ui.averageBatch} ` +
               metric(s.batchTotal / Math.max(1, s.writes - s.dropped)) +
-              ' 条 · 读取旁路 ' +
+              ` ${ui.rowsReadBypass} ` +
               fmt(s.reads) +
-              ' 次/s' +
-              (node.acks === '1' ? '<br>首领确认后即返回，副本同步风险未计入成功率。' : '')
+              ` ${ui.reqS}` +
+              (node.acks === '1' ? `<br>${ui.leaderConfirmedReturnImmediatelyReplicaSync}` : '')
           ) + lanes(s.stream.map((v, i) => ['P' + pad(i), v / s.perPartition]))
         );
       case 's3':
         return (
           info(
-            s.objects + ' 个对象键 · ' + s.buckets.length + ' 个活跃前缀',
-            '冲突 ' +
+            s.objects + ` ${ui.objectKeys} ` + s.buckets.length + ` ${ui.activePrefixes}`,
+            `${ui.conflict} ` +
               metric(s.conflicts) +
-              ' 次/s' +
-              (draft.edges.some(([a]) => a === node.id) ? ' · etcd 目录已连接' : '')
-          ) + lanes(s.buckets.map((b) => [b.key || '根目录', b.load]))
+              ` ${ui.reqS}` +
+              (draft.edges.some(([a]) => a === node.id) ? ` ${ui.etcdCatalogLinked}` : '')
+          ) + lanes(s.buckets.map((b) => [b.key || ui.rootDirectory, b.load]))
         );
       default:
         return '';
@@ -438,15 +468,15 @@ function lab(tab, id, hotKey) {
       isDB = isSql(n.type),
       prop = sql ? 'sql' : 'code';
     const presets = sql
-      ? ['初始表', '查询索引', '覆盖索引']
+      ? [ui.initialTable, ui.queryIndex, ui.coveringIndex]
       : isDB
-      ? ['租户分区', '业务键哈希', '单分区热点']
-      : ['默认实现', '示例实现'];
+      ? [ui.tenantPartition, ui.hashBusinessKey, ui.singlePartitionHotspot]
+      : [ui.defaultImplementation, ui.exampleImplementation];
     const choices = sql ? dbs : draft.nodes.slice(1);
     $('pane').innerHTML = `<div class="labcols codecols"><section>
-     <div class="editorbar"><img src="${sprite(
-       n.type
-     )}"><select id="component" aria-label="选择组件">${choices
+     <div class="editorbar"><img src="${sprite(n.type)}"><select id="component" aria-label="${
+      ui.selectComponent
+    }">${choices
       .map(
         (t) =>
           `<option value="${t.id}" ${n === t ? 'selected' : ''}>${parts[t.type][0]} #${t.id}</option>`
@@ -455,7 +485,7 @@ function lab(tab, id, hotKey) {
      <b>${sql ? 'SQL DDL' : hooks[n.type][0]}</b>
      ${
        isDB
-         ? '<label>分区数 <select id="shards">' +
+         ? `<label>${ui.partitionCount} <select id="shards">` +
            Array.from(
              { length: 16 },
              (_, i) => '<option ' + (n.shards === i + 1 ? 'selected' : '') + '>' + (i + 1) + '</option>'
@@ -466,33 +496,29 @@ function lab(tab, id, hotKey) {
      ${controls(n)}<div class="presets">${
       sql
         ? ''
-        : '<select id="hookLanguage" aria-label="策略语言">' +
+        : `<select id="hookLanguage" aria-label="${ui.policyLanguage}">` +
           selectOpts(Object.entries(langNames), n.language || 'js') +
           '</select>'
     }${presets.map((p, i) => `<button data-preset="${i}">${p}</button>`).join('')}</div>
      <textarea id="editor" aria-label="${
-       sql ? 'SQL 表结构' : '组件代码'
+       sql ? ui.sqlTableSchema : ui.componentCode
      }" spellcheck="false" autocomplete="off"></textarea>
-     <div class="notes">${
-       sql
-         ? '保留业务列和一个行内 PRIMARY KEY。支持 SMALLINT、INT、BIGINT、TEXT、CHAR(n)、VARCHAR(n) 和多列 CREATE INDEX。'
-         : hooks[n.type][2]
-     }</div>
+     <div class="notes">${sql ? ui.retainBusinessColumnsAndOneRow : hooks[n.type][2]}</div>
      ${
        sql
          ? ''
-         : `<details><summary>输入字段与语法</summary><p>req.${d.fields.join('、req.')}${
+         : `<details><summary>${ui.inputFieldsAndSyntax}</summary><p>req.${d.fields.join(', req.')}${
              isDB
                ? ' · shards'
-               : '、req.rate、req.write · rps、wave、writes、event、targets' +
-                 (n.type === 's3' ? '、prefixes' : '')
-           }<br>三种语言均使用受限策略表达式，支持局部变量、if / else、return、三元、逻辑与位运算、hash、min、max、abs、floor、ceil、round。无循环和外部调用。切换语言会载入对应草稿或默认实现。</p></details>`
+               : ', req.rate, req.write · rps, wave, writes, event, targets' +
+                 (n.type === 's3' ? ', prefixes' : '')
+           }<br>${ui.allThreeLanguagesUseRestrictedPolicy}</p></details>`
      }
      <div class="editlinks">${
        isDB
-         ? `<button id="switch">${sql ? '编辑分区函数' : '编辑表结构'}</button>`
-         : '<button id="wire">连接下游</button>'
-     }<button id="removeNode">移除组件</button></div>
+         ? `<button id="switch">${sql ? ui.editPartitionFunction : ui.editTableSchema}</button>`
+         : `<button id="wire">${ui.connectDownstream}</button>`
+     }<button id="removeNode">${ui.removeComponent}</button></div>
     </section><section class="panel" id="inspect"></section></div>`;
     $('component').onchange = () => {
       n = draft.nodes.find((t) => t.id === +$('component').value);
@@ -510,18 +536,19 @@ function lab(tab, id, hotKey) {
     $('editor').value = n[prop];
     function inspect() {
       if (failed) {
-        $('inspect').innerHTML = '<b class="red">草稿校验失败</b><p>' + esc(failed) + '</p>';
+        $('inspect').innerHTML =
+          `<b class="red">${ui.draftValidationFailed}</b><p>` + esc(failed) + '</p>';
         return;
       }
       const s = live.stats[n.id];
-      $(
-        'inspect'
-      ).innerHTML = `<b>即时试算</b><div class="diff"><small>指标</small><small>当前部署</small><small>草稿</small>
+      $('inspect').innerHTML = `<b>${ui.instantEstimate}</b><div class="diff"><small>${
+        ui.metrics2
+      }</small><small>${ui.currentDeployment}</small><small>${ui.draft}</small>
      ${[
-       ['成功率', 'success', '%'],
-       ['P95 延迟', 'p95', ' ms'],
-       ['写入成功率', 'writeSuccess', '%'],
-       ...(live.botRps ? [['拦截率', 'block', '%']] : []),
+       [ui.success, 'success', '%'],
+       [ui.p95Latency, 'p95', ' ms'],
+       [ui.writeSuccess, 'writeSuccess', '%'],
+       ...(live.botRps ? [[ui.blockRate, 'block', '%']] : []),
      ]
        .map(
          ([l, k, u]) =>
@@ -533,29 +560,31 @@ function lab(tab, id, hotKey) {
      ${
        isDB
          ? shards(s) + serviceStats(n, s) + plans(s)
-         : `<b>${parts[n.type][0]} · 草稿负载 ${pct(s.load)}</b>${rectBar(
+         : `<b>${parts[n.type][0]} ${ui.draftLoad} ${pct(s.load)}</b>${rectBar(
              s.load,
              loadColor(s.load)
-           )}<div class="notes">流入 ${fmt(s.rps)} RPS　丢弃 ${metric(s.dropped)} RPS<br>${
+           )}<div class="notes">${ui.inflow} ${fmt(s.rps)} ${ui.rpsDropped} ${metric(
+             s.dropped
+           )} RPS<br>${
              s.hit !== undefined
-               ? '命中率 ' +
+               ? `${ui.hitRate2} ` +
                  pct(s.hit) +
-                 ' · 未命中 ' +
+                 ` ${ui.missed} ` +
                  metric(s.misses || 0) +
-                 '/s · 成功回填 ' +
+                 `${ui.sFills} ` +
                  metric(s.fills || 0) +
-                 '/s · 键冲突 ' +
+                 `${ui.sKeyCollisions} ` +
                  metric(live.collision) +
-                 ' / 秒<br>'
+                 ` ${ui.sec2}<br>`
                : ''
-           }存储传输 ${metric(live.bytes / 1024)} KB/s</div>${serviceStats(
+           }${ui.storageTransfer} ${metric(live.bytes / 1024)} KB/s</div>${serviceStats(
              n,
              s
-           )}<details><summary>运行样本 · req</summary><div class="query"><pre>${esc(
+           )}<details><summary>${ui.runSampleReq}</summary><div class="query"><pre>${esc(
              JSON.stringify({ ...d.rows[0], write: false, rate: 1 }, null, 2)
            )}</pre></div></details>`
      }
-     ${!s.rps ? '<p class="yellow">该组件尚未接收到请求，请检查连线。</p>' : ''}`;
+     ${!s.rps ? `<p class="yellow">${ui.thisComponentHasNotReceivedRequests}</p>` : ''}`;
       connectBars();
     }
     function changed() {
@@ -600,7 +629,7 @@ function lab(tab, id, hotKey) {
     else
       $('wire').onclick = () => {
         if (dirty()) {
-          $('feedback').textContent = '请先部署草稿再连线';
+          $('feedback').textContent = ui.deployDraftBeforeConnecting;
           return;
         }
         closeDialog();
@@ -608,14 +637,14 @@ function lab(tab, id, hotKey) {
       };
     $('removeNode').onclick = () => {
       if (dirty()) {
-        $('feedback').textContent = '请先部署草稿或关闭工作台放弃改动';
+        $('feedback').textContent = ui.pleaseDeployTheDraftFirstOr;
         return;
       }
       checkpoint();
       graph.nodes = graph.nodes.filter((t) => t.id !== n.id);
       graph.edges = graph.edges.filter((e) => !e.includes(n.id));
       closeDialog();
-      commit('已移除' + parts[n.type][0]);
+      commit(ui.removed + parts[n.type][0]);
     };
     document.querySelectorAll('[data-preset]').forEach(
       (b) =>
@@ -634,8 +663,9 @@ function lab(tab, id, hotKey) {
   }
   function results() {
     if (!compareResult) {
-      $('pane').innerHTML =
-        '<div class="panel"><b>可复现的流量回放</b><p>用当前部署和草稿分别重放全部 3 组流量，包括每组第 7–12 秒的事件。点击下方「对照压测」开始。结果只用于比较，不计入挑战进度。</p></div>';
+      $(
+        'pane'
+      ).innerHTML = `<div class="panel"><b>${ui.reproducibleTrafficReplay}</b><p>${ui.replayAll3TrafficGroupsIncluding}</p></div>`;
       return;
     }
     const pass = (s) =>
@@ -644,43 +674,47 @@ function lab(tab, id, hotKey) {
       (level.block ? s.block >= level.block : s.writeSuccess >= 99);
     $('pane').innerHTML =
       `<div class="labmetrics">${card(
-        '当前通过',
+        ui.deployedPasses,
         compareResult.filter((x) => pass(x[0])).length + ' / 3',
-        '当前部署'
-      )}${card('草稿通过', compareResult.filter((x) => pass(x[1])).length + ' / 3', '未部署')}${card(
-        '草稿最高 P95',
-        Math.max(...compareResult.map((x) => x[1].maxP)) + ' ms',
-        '单秒峰值'
+        ui.currentDeployment
       )}${card(
-        '最高组件负载',
+        ui.draftPasses,
+        compareResult.filter((x) => pass(x[1])).length + ' / 3',
+        ui.notDeployed
+      )}${card(
+        ui.draftMaxP95,
+        Math.max(...compareResult.map((x) => x[1].maxP)) + ' ms',
+        ui.perSecondPeak
+      )}${card(
+        ui.maxComponentLoad,
         pct(Math.max(...compareResult.map((x) => x[1].peak))),
-        '草稿峰值'
+        ui.draftPeak
       )}</div>` +
       tableHTML(
         [
-          '工作负载',
-          '版本',
-          '成功率',
-          '平均 P95',
-          '写入成功率',
-          level.block ? '异常拦截' : '存储传输',
-          '最高组件负载',
-          '结果',
+          ui.workload,
+          ui.version,
+          ui.success,
+          ui.avgP95,
+          ui.writeSuccess,
+          level.block ? ui.botBlockRate2 : ui.storageTransfer,
+          ui.maxComponentLoad,
+          ui.result2,
         ],
         compareResult.flatMap((pair, i) =>
           pair.map((s, j) => [
             level.waves[i][0],
-            j ? '<span class="blue">草稿</span>' : '部署',
+            j ? `<span class="blue">${ui.draft}</span>` : ui.deploy,
             metric(s.success) + '%',
             metric(s.p95) + ' ms',
             metric(s.writeSuccess) + '%',
             level.block ? metric(s.block) + '%' : metric(s.bytes / 1024) + ' KB/s',
             pct(s.peak),
-            pass(s) ? '<span class="green">通过</span>' : '<span class="red">未通过</span>',
+            pass(s) ? `<span class="green">${ui.pass}</span>` : `<span class="red">${ui.failed}</span>`,
           ])
         )
       ) +
-      '<p>两版各回放 60 秒。每组按 20 个采样点的平均值判定，峰值用于排查短时瓶颈。对照压测不会改变当前关卡进度。</p>';
+      `<p>${ui.replayBothVersionsFor60SEach}</p>`;
   }
   function render() {
     version++;
@@ -690,7 +724,7 @@ function lab(tab, id, hotKey) {
     if (tab === 'edit' || tab === 'schema') edit();
     else if (tab === 'logs') {
       $('pane').innerHTML =
-        '<div class="editorbar"><select id="logNode" aria-label="选择日志实例">' +
+        `<div class="editorbar"><select id="logNode" aria-label="${ui.selectLogInstance}">` +
         draft.nodes
           .filter((t) => t.id)
           .map(
@@ -714,7 +748,7 @@ function lab(tab, id, hotKey) {
       $('logNode').onchange = draw;
       draw();
     } else if (failed)
-      $('pane').innerHTML = '<p class="red">' + esc(failed) + '。请返回编辑页修正。</p>';
+      $('pane').innerHTML = '<p class="red">' + esc(failed) + `${ui.pleaseReturnToTheEditPage}</p>`;
     else if (tab === 'machines') {
       $('pane').innerHTML = dbPicker() + '<div id="machineView"></div>';
       bindPicker();
@@ -750,7 +784,7 @@ function lab(tab, id, hotKey) {
           for (let t = 1; t <= duration; t++) {
             if (t % 10 === 1) {
               $('feedback').textContent =
-                (deploy ? '验证' : '回放') + ' · ' + w[0] + '　' + t + ' / 20 s';
+                (deploy ? ui.validate : ui.replay3) + ' · ' + w[0] + '　' + t + ' / 20 s';
               await new Promise((resolve) => setTimeout(resolve, 0));
               if (current !== version || !$('modal').open || $('feedback') !== owner) return;
             }
@@ -770,7 +804,7 @@ function lab(tab, id, hotKey) {
         checkpoint();
         graph = draft;
         closeDialog();
-        commit('已部署组件代码与数据配置');
+        commit(ui.deployedComponentCodeAndDataConfiguration);
       } else {
         compareResult = res;
         tab = 'result';

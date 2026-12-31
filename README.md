@@ -1,118 +1,63 @@
-# StackRush · 系统设计实验室
+# StackRush
 
-直接用 Chrome 打开 `StackRush.html`，也可以在源码目录打开 `index.html`。两种方式均支持离线运行。若浏览器里还开着旧版，按 ⌘R 刷新。浏览器按页面地址和关卡保存部署后的架构、代码、表结构和最佳成绩。新版本独立存档，旧存档保留。
+Design a service, send real requests through your handler, and see what fails under simulated load. StackRush is an offline, browser-based game for learning system design and rehearsing interviews.
 
-## 算整套架构的费用，演练缓存故障
+**[Download the standalone game](https://github.com/locke613/StackRush/raw/refs/heads/main/StackRush.html)** and open `StackRush.html` in Chrome. From a checkout, you can also open `index.html` directly. Both versions run without a server, package installation, cloud account, or network connection.
 
-1. 点击顶部的 **费用**，查看集群、存储、调用和传输的月度明细。点「固定对照」，回到画布加一台 API 机器或一个 Redis 集群。服务器管理页在应用前显示集群月费增量和全系统估算。预算只改变提示颜色。
-2. 在「费用 → 故障演练」点 **新建读穿缓存示例**，原项目会保留。连发两次 GET。第一次看 Redis 向 MySQL 发出查询，收到结果后本地回填，再返回 API。第二次访问同一个键只读缓存。点 Redis 机器日志可以追踪回源和回填。切到 PUT 改值后，再发 GET 观察失效与重载。
-3. 也可以在自己的 GET 接口里选「读穿缓存」模板。单库时保存模板会自动连线，多库时先从 Redis 连到目标 MySQL。每个缓存最多有一个回源库。普通 `get` 保持原有行为。读穿只需要 API 连到缓存，写入或直接查询数据库仍需 API 到 MySQL 的连线。
-4. 在「压测与故障 → 故障演练」比较热读、缓存穿透、缓存清空叠加数据库分区、雪崩叠加慢查询、流量突增叠加冷启动。使用未手改的读穿模板时，系统还会关闭空值缓存和熔断运行对照组。穿透场景以按时返回 404 为成功。其他演练统计未超时的 2xx / 3xx。
-5. 点「画布回放」，暂停在第 2 秒查看机器和日志。试着只加 API，再调整缓存策略或数据库资源，比较相同负载下的 P95、SQL 调用和月费。
+Choose **English**, **Simplified Chinese**, or **Japanese** in the header. English is the default. Language selection is independent of the language you use to write code. Switching the interface language reloads the page, preserves saved projects, and clears temporary logs and replays. Save your changes first.
 
-`redis.getOrLoad(key, lookup, field, value, ttl, negativeTTL, cooldown)` 是沙盘模拟缓存层的方法。查找列和返回列从数据集选择，返回列也可填 `*`。空值 TTL 只用于查不到数据的情况，查询异常不会写入空值。连续两次回源错误会触发熔断，冷却结束后下次未命中再尝试。时间以虚拟秒计，后两个参数设为 0 可分别关闭保护。默认读穿模板不会绕过离线的缓存，原有旁路缓存模板仍支持 API 降级查库。
+![The URL shortener with an API server connected to Redis and MySQL](preview.png)
 
-月费采用可调的教学模拟美元价格。机器与管理费按整月计，含离线和空闲集群。存储按输入的总 GB 计，调用与传输按活跃小时数外推，失败尝试也计费。默认每月 730 小时、100 GB 存储。手动请求按最近一批调用路径和设定 RPS 推算，压测按 6 秒加权平均值，流量挑战按当前秒速率和存储层传输量。设计改变后会标明沿用旧流量，重测即可更新。压测顺序采样后加权回放，峰值与故障外推仅供比较。
+| Start here | What to try |
+| --- | --- |
+| [Sandbox](#sandbox) | Write an endpoint in JavaScript, Python, or Java. Inspect each service call and its side effects. |
+| [Servers and traces](#servers-and-traces) | Follow a hot key from a slow request to one overloaded shard. |
+| [Load tests and faults](#load-tests-and-faults) | Partition Redis, slow down MySQL, and compare queueing and tail latency. |
+| [Cost and reliability](#cost-and-reliability) | Compare monthly costs and replay a cache failure with and without protection. |
+| [Challenges](#challenges) | Tune a URL shortener, rate limiter, or flash sale under changing traffic. |
+| [Interviews](#interviews) | Clarify requirements, estimate capacity, implement a design, and review the results. |
+| [Replica lab](#replica-lab) | Reproduce a stale read and test whether a single-key history is linearizable. |
+| [Development](#development) | Run the tests, update translations, and rebuild the standalone game. |
 
-[查看费用明细](billing.png) · [查看读穿调用链](read-through.png) · [查看演练对照结果](incident.png)
+## Sandbox
 
-## 管理服务器和查看返回流量
+### Your first three minutes
 
-1. 打开「原型沙盘」，点击 **API 服务**。默认有 3 台机器，选择任意一台即可筛选它的日志。点「发送当前请求」会实际调用控制台的接口，使用当前输入和重复次数，可能写入原型数据。每次发送后自动定位最后处理请求的机器。也可以关掉弹窗，在右侧发送 10 次，再检查分流。
-2. API 按轮询分配请求。日志里的 M01、M02 分别表示各组件的第一、第二台机器。点请求号可以查看完整调用链，包括 API 收到的请求、控制台输出、访问的下游机器和最终 HTTP 状态。手动请求的状态和时间来自沙盘。点击「编辑接口逻辑」或「服务数据与日志」可进入原有的组件详情。
-3. 用 − / ＋ 或下拉菜单修改机器数，点「应用变更」。数量保存在项目或挑战架构内，可撤销。一般组件支持 1–16 台，etcd 沿用 3、5、7 成员和多数派规则。增加应用机器会分担请求。给按键路由的存储加机器会重算映射，集中在单个键上的请求仍可能命中同一台。
-4. 在「压测与故障」里固定请求量，执行压测后点「画布回放」。点 API 服务看每台机器的负载、失败数和日志，调整数量并应用后会在隔离副本重新压测，停在相同的模拟秒，方便比较。样本 HTTP 状态和计入排队后的失败次数分别显示。流量挑战中的机器日志按秒汇总。
-5. 观察画布的两条轨道。请求通过蓝色或橙色包裹送出，绿色信封沿独立回程轨道返回，红色信封表示错误响应。断网、丢包、确认丢失或超时不会凭空生成回包。下游没有回包时，API 仍可能通过降级返回成功，或向用户返回错误。缓存命中后不会有多余的数据库往返。
+1. In **URL shortener**, send the default GET twice. The first trace shows `redis.get`, `mysql.query`, and `redis.set`. The second only needs `redis.get`. Select a call to inspect its arguments, result, and duration.
+2. Select Redis and open **Data & logs**. Inspect the value, data type, and remaining TTL of `url:s255s`. Advance the clock by 60 seconds and send GET again. Watch the expired entry reload. Take Redis offline to exercise the fallback path.
+3. Switch to PUT, send an update, and repeat GET. Inspect the updated MySQL row, schema, and indexes. The SQL console accepts one query, DDL statement, or write at a time. Writes change this project's local database.
+4. Open **Edit logic**. Change the key prefix, cached value, TTL, or fallback behavior. Try `Cache the full row by slug for 10 minutes, prefix v2:` in the rule form. Review the generated code and choose **Save & send**. Changing the value type leaves old entries in place. Use a new prefix, remove the old keys, or advance time.
+5. Open **Tests** and run the seven default checks. Expand failures to compare expected and actual results. You can edit and save the test steps to match your own contract.
 
-绿色表示健康，黄色表示预警，红色表示过载、热点或高失败率，灰色区分空闲和离线。手动发送时按每台最近 20 次调用统计，API 以 5xx 和 429 为失败。压测和挑战还会考虑容量与排队。模拟机器共享组件级数据和代码。压测以 API 3 台、SQL 4 台、Redis 1 台作为配置基准，扩缩容时保留单机容量，按实际机器数计算并行能力和相对资源成本。
+[Endpoint editor](prototype-editor.png) · [Python editor](python-editor.png)
 
-[服务器管理与日志](fleet.png) · [双向数据流](duplex.png)
+### Connections and handlers
 
-## 从一个包裹追到一台热机器
+Connect users to an API, then connect that API to the services its code calls. Clicking a component adds it to the active API. Dragging it onto empty space lets you wire it manually. Each service instance has separate storage. You can select an instance in a template or route requests across several instances in code. Click a connected service in the editor to see its variable name and methods.
 
-1. 打开「原型沙盘」的默认「短链接服务」，连续发送两次 GET。蓝色包裹表示读取，橙色表示写入，红色叉号表示失败。第一次会访问 Redis、MySQL，再写入 Redis。第二次命中缓存后，MySQL 的传送带会空下来。手动发送按调用顺序播放，批量请求最多展示最后八条。可在设置里关闭动画。
-2. 点击画布右上角「热键演练」。它在全新副本上以 9,000 RPS 重复当前输入，连接 Redis 的 GET 会先预热缓存。第 1 秒至第 4 秒隔离首个已连接的 Redis，第 5 秒恢复。其他架构的结果由接口逻辑和连线决定。多个输入会轮换使用。
-3. 点「3s」暂停。默认示例中，热点短码的查询集中到 MySQL 的 M01。点红色数据库，查看每台机器的读写速率、负载、平均排队和失败情况。点击机器切换日志，选择「负载与热键」，再点热键查看请求输入、客户端与调用链。点「5s」看恢复后的流量。任意自定义压测也可以在结果页选「画布回放」。
-4. 点击用户，查看各客户端的失败率、连续高失败时间与流失人数。画布上的包裹在高负载时会变密、减速，失败包裹会掉出传送带。动画采用代表性采样，实际数量以面板为准。
+A connection gives an API access to a client. Calls in the handler determine what travels over the connection. Use **+** next to the endpoint selector to create a route. Its method and path identify it inside the sandbox. There is no HTTP listener. Supply path parameters in the JSON payload. An object sends one request. An array or a repeat count runs a sequential batch. The console shows the last result and retains up to 100 requests in memory.
 
-### 如何计算负载和流失
+Templates generate editable code. Once you edit it manually, form changes leave your code intact until you choose **Replace code with template**. The optional text form uses local keyword rules to infer templates, fields, prefixes, durations, and limits. Review the result before running it.
 
-- **机器**　流量挑战中的数据库和 MySQL 每个分区对应一台模拟机器。分区代码、索引与查询扇出会影响机器负载。点数据库的「机器」页可追到热键和请求路径。原型压测为每个 SQL 组件单独建模，默认四台机器。每台按基准连接池的四分之一分配容量，按请求业务键哈希路由，没有业务键时尝试 SQL 最后一个绑定值、key、id 或 table。机器分别排队，实际数据仍使用该组件的一份 SQLite。此模型不会解析任意 SQL 的物理执行计划。
-- **红色预警**　所需工作量达到单机容量的 95%，或达到容量的 65% 且超过或等于集群平均的 1.8 倍。超过 100% 表示请求需要的处理能力大于现有容量。机器列表会自动选中负载最高的一台，同时展示其他空闲机器。
-- **流失**　每组初始 1,000 位模拟用户。某组连续三个采样窗口失败率达到 20%，从第三个窗口起，每个窗口流失该组活跃人数 × 失败率 × 10%，四舍五入。恢复后停止流失，本轮不自动补回。参数是游戏设定。
-- **流量挑战**　按样本序号轮流分配 Web、iOS、Android、桌面端四组。每秒按各组实际成功的正常请求计算，机器人不参与流失。流失会减少下一秒对应组的请求量。每场挑战重新开始，对照压测也使用相同规则。
-- **原型沙盘**　按输入中的 client_id、clientId、client_key、tenant_id 依次识别客户端，缺省为 Web。手动发送按批次统计 429 和 5xx，切换项目或重置服务数据后重新开始。压测回放按秒统计超时及未通过的请求，固定目标压力以便比较设计。拖动时间线不会重复扣除用户。回放与手动请求的状态相互独立。
+Try this input with `Store profile in Redis by userId for 1 minute, prefix profile:`. The expected Redis key is `profile:17` with a JSON object as its value.
 
-[传送带与用户流失](conveyor.png) · [机器与热键](machines.png)
+```json
+{"userId":17,"profile":{"name":"Tom"}}
+```
 
-## 用一次模拟面试开始复习
+Try `Rate limit by userId to 2 requests per 10 seconds` to observe 429 responses and window expiry.
 
-1. 从顶部「模拟面试」选「短链接服务」，首次建议选「自由练习」。每次开题创建一个独立项目，预置接口签名、示例输入和初始连线。可以删改组件和连接。交卷按约定的方法和路径查找接口。
-2. 在「需求澄清」提问，例如“每天有多少写入？”“Redis 宕机怎么办？”也可以点选主题。面试官用本地关键词匹配题目中的五组条件。岗位方向影响追问。
-3. 在「容量估算」输入数字或公式，误差允许 10%。例如短链接的峰值总 QPS 可填 `10000000 * (100 + 1) * 4 / 86400`。资源配置会影响排队和相对成本。
-4. 在「架构与验证」编辑并保存接口。用「运行样例」检查前三步，点开失败项查看输入、期望、返回和调用。回到画布可以布线、发请求、追踪日志。点画布上的题名继续答题。自由练习可把 JavaScript 参考实现写入新副本，保留自己的版本。
-5. 对比「按估算压测」和练习中的「预演交卷峰值」。前者用自己的峰值和资源设置，也可以改请求和故障。后者按题设峰值、主要成功路径和标准输入回放。KV 和快照题会先写入初始版本。压测窗口调整资源只影响本次实验，要用于交卷请在「容量估算」中修改。
-6. 在「设计追问」记录取舍，完成选择题后交卷。「转成场景测试」能把整组用例放入测试编辑器，便于重放和改写。只有点「保存步骤」才会覆盖原测试。「用当前设计再练」新建练习并比较前后两轮分数。题库汇总每题最近一次自主作答的薄弱项，不计参考副本。
+### Handler languages
 
-| 题目 | 主要验证内容 | 检查数 |
-|---|---|---:|
-| 短链接服务 | 创建、覆盖、缓存一致性和不可用时回源 | 9 |
-| API 限流器 | 客户隔离、60 秒窗口、故障时拒绝 | 12 |
-| 限量抢购 | 售罄、幂等重试、库存守恒 | 11 |
-| 通知去重 | 直接核对 Kafka 事件，模拟写入成功但确认丢失 | 7 |
-| 版本化 KV | 条件更新、冲突、隔离恢复 | 9 |
-| 快照目录 | 独立版本、过期基准、对象存储中断 | 7 |
+Choose a programming language above the code editor. Saving preserves separate hand-written variants for each endpoint and language. Switching to a language without a draft generates a template. The game runs the last saved variant of each endpoint. Different endpoints in one project can use different languages.
 
-限时模式可选 15、30、45 或 60 分钟。按本机时间计时，刷新、切换项目或关闭页面不会暂停。到期使用已保存的接口交卷。离开项目后在下次打开时结算。限时答题期间隐藏解题提示和参考代码。所有逻辑在浏览器本地运行，适合自测和结对模拟面试，无法防作弊。
+| Language | Execution model |
+| --- | --- |
+| JavaScript | QuickJS runs an async function body. `req` contains the JSON input. Use functions, loops, exceptions, `await`, and `console.log`, `warn`, or `error`. |
+| Python | Skulpt runs a subset of Python 3. Enter a function body. `req` is a dictionary and clients return synchronously. Use `print` for logs and `redis.delete(key)` for deletion. Containers, functions, loops, comprehensions, exceptions, and parts of the standard library are available. No pip or native extensions. |
+| Java | Lezer parses a method body and the sandbox translates it for QuickJS. Supported constructs include local variables, branches, loops, try/catch, common string methods, selected Map and List methods, and shared helpers. There is no JVM, static type checker, threading, or dependency loader. Numeric, equality, and exception behavior follow the sandbox. |
 
-满分 100 分，需求范围 10、容量估算 15、接口正确性 35、故障恢复 15、峰值服务质量 15、权衡题 10。关键不变量失败时总分最高 59。题设成功率和延迟单独判定。开放式设计说明留给人工评阅。导出复盘 JSON 包含答题记录、代码和用例细节，分享前请检查敏感内容。
-
-[查看题库画面](interview.png) · [查看交卷复盘](review.png)
-
-## 在接口上压测和注入故障
-
-在原型沙盘点「压测与故障」。试试给 Redis 设置第 2 秒到第 4 秒的网络分区，再点「叠加事件」，让 MySQL 在第 3 秒到第 5 秒增加 180 ms 延迟。点击第 3 秒的柱子，对照请求、日志、回源、排队与超时。固定基准后，可以调整连接池或修改代码再测。基准和详细回放只在本页保留。
-
-- 可选均匀、热点、突增、冷缓存、混合和重复原输入。自定义键可把多条请求写成 JSON 数组。单条输入只轮换样本表对应的业务键。冷缓存每秒清空隔离副本中的 Redis 与 CDN，包括放在其中的持久业务数据。
-- 时间线最多五个事件，开始秒包含在内，恢复秒不包含在内。支持分区、服务延迟、间歇丢包、写确认丢失、清空缓存及重复投递。清空缓存只在事件开始时执行一次，重复投递会重放相邻请求。
-- 每次普通压测在独立副本上顺序执行 36 次处理程序，读取真实调用路径、结果和数据量。随后以每秒最多 1,200 个加权到达事件估算 6 秒的资源争用。服务延迟来自沙盘模型，API 固定占用 0.55 ms。常规成功率统计未超时的 2xx / 3xx，交卷另核验主接口约定的状态和结果。延迟含失败和超时。估算月费可用于比较设计。
-- 请求样本共享本次副本状态。加权重放不会产生等量写入，也不会执行真实并发事务。适合验证异常路径、对比瓶颈和讨论假设，不能替代真实环境的并发测试或容量规划。
-
-[查看组合故障回放](workload.png)
-
-## 三副本 KV 原理实验
-
-点「原理实验」→「演示旧读」。隔离 C，A 写入 v1 并收到两票，再从 C 用一票读到 v0。拖动消息时间线，定位已经确认的写和后续旧读。切到「多数派读取」观察请求超时，再试「恢复与读修复」。也可勾选「发起后暂停」交错读写，并在消息飞行期间断网、宕机、重启或丢盘。
-
-检查器从 v0 出发，在最多 12 次单键操作的范围内搜索符合实时顺序的读写排列。超时写允许生效，超时读不算成功读。一次历史可线性化并不能证明算法在其他执行中也成立。实验使用全局递增版本和固定消息延迟。
-
-点「生成 KV 项目」将当前 W、R 和读修复设置写成可编辑的 JavaScript，共享模块依次访问三个 Redis 实例。点「场景测试」重放掉线、写入和恢复后的读取。W=2、R=1 会在第三步读旧值，W=2、R=2 可在此场景中读到新值。生成项目使用单写者和虚拟时钟，未实现完整共识协议，也不会复制实验中正在传输的消息。
-
-在接口编辑器展开「共享模块」，填名称后「保存到模块库」。同名保存会增加版本。在其他项目中用相同语言追加代码，核对客户端变量、处理重名并保存接口。导入的是独立副本，后续编辑互不影响。
-
-[查看三副本实验](replica-lab.png)
-
-## 原型沙盘
-
-首次打开默认进入「原型沙盘」。在顶部切换到「流量挑战」可以继续玩原来的三关。流量挑战和沙盘分别保存设计，挑战的吞吐模型不会运行沙盘的接口代码。
-
-### 三分钟实验
-
-1. 保持「短链接服务」默认的 GET 输入不变，连续点两次「发送请求」。第一次依次调用 `redis.get`、`mysql.query`、`redis.set`。第二次只调用 `redis.get`。点每条调用可看参数、结果和耗时。
-2. 点 Redis →「服务数据与日志」查看键 `url:s255s` 的类型、值和剩余 TTL。在左上角推进 60 秒，再发一次 GET。缓存过期后会重新查库。也可以把 Redis 设为离线，观察异常和降级路径。
-3. 在右侧下拉框里切换到 PUT，发送更新，再切回 GET。点 MySQL →「服务数据与日志」可看变更后的数据、表结构和索引。SQL 控制台支持执行单条查询、DDL 或写入，操作会改变本项目的本地数据库。
-4. 点「编辑逻辑」修改 Key 前缀、Value、TTL 和降级选项，或展开「用一句话填表」输入“按 slug 缓存整行 10 分钟，前缀 v2:”。检查生成的代码，点「保存并发送」。切换 Value 类型时，原来的缓存仍存在，试试换前缀、删除旧键或推进时间。
-5. 点击「场景测试」运行默认的七步回归检查。测试在独立副本上执行，支持从初始样本或当前数据开始。编辑接口后原断言可能失败，可以展开失败项检查差异。修改步骤后点「保存步骤」即可复用。
-
-### 选择接口语言
-
-点击 API 服务 →「编辑接口逻辑」，在代码框上方选择 JavaScript、Python 或 Java。模板按目标语言生成代码。手写代码按接口和语言分别保存，切换到没有草稿的语言时会生成模板，不自动翻译手写代码。点「保存」或「保存并发送」后保留这些版本。单个接口使用最后保存时选中的语言，同一项目可以混用三种语言。共享模块在相同语言的接口之间复用。
-
-- JavaScript 使用 QuickJS，填写 async 函数体，支持 `console.log`、`console.warn` 和 `console.error`。
-- Python 使用 Skulpt 在隔离环境中执行 Python 3 子集。只填函数体，输入是字典，客户端同步返回，删除 Redis 键用 `redis.delete(key)`。支持常用容器、函数、循环、推导式、异常处理和部分标准库，没有 pip 和原生扩展。
-- Java 由 Lezer 解析方法体，转换到隔离的 QuickJS 环境中执行。支持局部变量、分支、循环、try/catch、常见字符串方法、部分 Map 与 List 方法，以及共享模块中的辅助方法。没有 JVM、静态类型检查、线程和第三方依赖。数字、相等性、异常匹配等遵循沙盘的运行语义，不能据此判断 JVM 行为。
-
-例如，用 Python 对每个短码计数，先在编辑器里选择 Python。
+For example, connect Redis and count visits with Python.
 
 ```python
 key = "visits:" + req["slug"]
@@ -121,7 +66,7 @@ print(key, count)
 return {"visits": count}
 ```
 
-再切换到 Java 读取同一计数。两种写法都需要连接 Redis。
+Then switch to Java and read the same counter.
 
 ```java
 String key = "visits:" + req.get("slug");
@@ -130,37 +75,22 @@ System.out.println(key + " = " + count);
 return Map.of("visits", count);
 ```
 
-### 查看后台日志
+Returning a JSON value gives HTTP 200. Use `reply(status, body)`, `notFound()`, or `redirectTo(url)` for other responses. `now()` returns virtual milliseconds. `sleep(ms)` advances the clock, which pauses when idle. Each request initializes its own shared functions and objects. Store state in a connected service to retain it between requests.
 
-点击组件，选择一台机器查看「机器日志」。在组件编辑或数据页面选择「后台日志」可看整个组件的记录。按级别筛选或搜索 Key、SQL、请求编号。点击蓝色请求编号，把本次请求在各个实例上的记录按虚拟时间串起来。点「返回实例」恢复单实例视图。
+### Service clients
 
-- API 记录入口参数、手写输出、异常、状态码和响应。服务记录实际调用、参数、返回值、命中情况和耗时。部分后台事件还包括键过期、容量淘汰、SQL 事务自动回滚、手动 SQL 和实例离线。
-- 每个沙盘实例在当前页面内保留最近 250 条，过长的参数和结果会截断。刷新页面或重置项目数据会清空日志。日志不随项目导出。隔离场景测试只在测试结果里展示执行情况，不写入项目日志。
-- 流量挑战的「后台日志」记录已部署架构的每秒汇总值，包含负载、读写、丢弃和故障情况。先开始挑战再点组件查看。切换关卡会清空采样。
+| Client | Methods and behavior |
+| --- | --- |
+| Redis | `get`, `getOrLoad`, `set`, `del`, `incr`, `expire`, hashes, and sorted sets. Store JSON with `set(key, value, {ttl: 60, nx: true})`. TTLs use seconds. Misses return null. Choose LFU or LRU eviction. |
+| MySQL | SQLite via sql.js. Use `?` placeholders and a parameter array. `query` returns one row or null, `all` returns an array, and `run` returns a changes object. Use `begin`, `commit`, and `rollback`. Open transactions roll back at the end of a request. |
+| Kafka | `produce(topic, value, key)` appends to a topic and returns a zero-based offset. Read with `consume(topic, offset, limit)`. Consumer groups and replica synchronization are outside the model. |
+| etcd | `get`, `put`, `delete`, and `compareAndSwap(key, expected, next)`. Missing keys use null. Conditional updates compare JSON serialization. Calls fail without a majority. |
+| S3 | `putObject`, `getObject`, `deleteObject`, and `listObjects` store JSON by object key and list by prefix. |
+| CDN | `get`, `set`, and `delete` provide an explicit, TTL-based edge cache. |
 
-### 从表单到共享代码
+### Scenario tests and snapshot commits
 
-- 画布支持用户 → API → 服务，以及 Redis → MySQL 回源。连线让当前 API 获得服务客户端，只有执行代码才会读写数据。点击组件库自动接入，拖放到空地后可自行连线。每个服务实例独立存储，多实例可以在模板里选目标，或用代码自行分区。点击已连接的服务名称可查看其方法和变量名。
-- 点击接口选择框右侧的加号可添加接口。方法和路径是沙盘内的接口标识，不会监听 HTTP 端口。路径参数等数据都由请求 JSON 传入。单个对象表示一次请求，数组或重复次数用于按顺序运行一批请求，侧栏显示最后一次，历史最多保留最近 100 次。
-- 模板会生成可编辑的代码。手写后修改表单不会覆盖代码，需要主动点「用模板替换代码」。一句话填表通过本地关键词匹配模板、字段、前缀、时长和限额，可能忽略部分描述。请核对表单和代码，没有接入大模型。
-- 例如在请求框填入 `{"userId":17,"profile":{"name":"Tom"}}`，打开编辑器，输入“按 userId 写入 Redis profile 1 分钟，前缀 profile:”。解析并执行后，Redis 里会出现键 `profile:17`，值为 JSON 对象。选择限流模板或输入“按 userId 限流 10 秒最多 2 次”可以测试 429 和窗口过期。
-- JavaScript 手写模式填写 async 函数体，`req` 是当前输入。可以写普通 JavaScript 函数、循环、分支和异常处理。直接 return 一个 JSON 值默认返回 200，也可用 `reply(status, body)`、`notFound()` 或 `redirectTo(url)`。服务调用同步执行，也支持 await。用 `console.log` 添加追踪记录，用 `now()` 读虚拟毫秒数，用 `sleep(ms)` 推进虚拟时间。空闲时虚拟时间暂停。
-- 展开「共享模块」定义项目内多个接口可调用的函数或对象。共享代码在每个请求中重新初始化。要跨请求保留数据，请使用已连接的服务。
-
-| 客户端 | 部分可调用方法 | 约定 |
-|---|---|---|
-| Redis | `get`、`set`、`del`、`incr`、`expire`、`hset`、`zadd` | 支持 JSON 值，`set(key, value, {ttl: 60, nx: true})` 按秒过期，未命中返回 null。支持 LFU 和 LRU。 |
-| MySQL | `query`、`all`、`run`、`begin`、`commit`、`rollback` | 实际使用 sql.js 的 SQLite 引擎。参数化 SQL 用 ? 占位，第二个参数为数组。query 返回首行或 null，all 返回数组，run 返回 changes 对象。请求结束时回滚未提交事务。 |
-| Kafka | `produce(topic, value, key)`、`consume(topic, offset, limit)` | 单主题顺序追加，返回从 0 开始的 offset。没有消费组和副本同步。 |
-| etcd | `get`、`put`、`delete`、`compareAndSwap(key, expected, next)` | 以 null 表示不存在。条件更新使用 JSON 序列化比较。可改变成员数和离线数，失去多数派会抛错。 |
-| S3 | `putObject`、`getObject`、`deleteObject`、`listObjects` | 以对象键存 JSON，按前缀列举。 |
-| CDN | `get`、`set`、`delete` | 接口主动调用的带 TTL 缓存。 |
-
-### 进阶实验与项目管理
-
-点顶部项目名称，选择「快照提交」。PUT 将快照写到 S3，再通过 etcd 的条件更新发布目录指针。GET 从目录读取当前版本。展开「共享模块」可以修改两个接口复用的 snapshots 对象。运行五步场景测试，观察 v1 与 v2 发布后，基于旧版本 v1 的 v3 提交收到 409，读者仍看到 v2。失败提交可能留下未引用对象，可进一步设计清理策略。这个实验只模拟顺序执行的快照发布和版本冲突，不实现完整 Iceberg、Raft 或并发线性一致性验证。
-
-测试步骤使用 JSON 数组。每个请求填写 route、input、期望 status，可选 body 和 calls。重名接口用 api 指定编号。用 advance 指定请求前推进的秒数，用 offline / online 切换指定实例。测试不会写回数据或时钟。status 也可填允许的状态码数组。用 `"impair":{"service":"kafka","kind":"ack"}` 在单次请求中模拟已写入但确认丢失，另支持 partition、slow 和 loss。用 published 数组核对所有 Kafka 实例中 notifications 主题里的 key 和 value。
+Tests run on a separate copy of the initial samples or current service data. They leave the project's clock and data unchanged. The initial option uses your topology and instance settings with services online. Each request specifies `route`, `input`, and an expected `status` or array of allowed codes. Optional fields include `api` to disambiguate routes, `body` for exact response checks, and `calls` for call order.
 
 ```json
 [
@@ -171,73 +101,209 @@ return Map.of("visits", count);
 ]
 ```
 
-项目菜单可以新建、复制、导入或导出设计。导出的 JSON 包含拓扑、接口代码、共享模块、请求输入和测试步骤。服务数据、在 SQL 控制台执行的改动、虚拟时间和历史不会导出。导入会建立独立项目，请先阅读代码再运行。仅使用合成数据，分享前检查请求内容。清除浏览器数据或更换文件路径可能影响本地存档。
+`advance` moves time forward in seconds before a request. `offline` and `online` change service availability. Add `"impair":{"service":"kafka","kind":"ack"}` to simulate a successful write whose acknowledgment disappears. Other faults include `partition`, `slow`, and `loss`. The `published` array compares keys and values on the `notifications` topic across Kafka instances.
 
-JavaScript 和 Java 的单请求运行环境内存上限为 16 MiB，执行预算约 280 ms。Python 含解释器启动，内存上限为 40 MiB，执行预算约 850 ms。每次请求最多调用 150 次宿主方法。单批最多 50 个请求、800 条追踪，Worker 超时为 6 秒，包含 Python 时为 18 秒。单个键值最大 64 KiB，项目服务状态序列化后须小于 2 MB。代码无浏览器 DOM、网络或生产凭据。已完成的服务写入不会因后续代码报错自动撤销，需要原子性时应显式使用 SQL 事务等机制。耗时是虚拟成本，不能用于生产容量评估。
+Open **Snapshot commits** from the project menu. PUT writes an object to S3, then conditionally updates a catalog pointer in etcd. GET follows that pointer. Both endpoints use the shared `snapshots` module. In the five-step test, v1 and v2 publish successfully. A v3 write based on v1 returns 409 and readers still see v2. Consider how you would clean up unreferenced objects. This exercise models sequential publication and version conflicts. It does not implement a complete Iceberg or Raft protocol.
 
-## 流量挑战的常用服务
+[Snapshot scenario results](snapshot-tests.png)
 
-底部有「常用服务」和「基础模块」两组组件。点击服务可以自动接线。若画布上有兼容的实例，可以原位替换，或保留它并新增实例。原位替换会换成服务默认代码，可用撤销恢复。拖到空地能手动连线。点击节点即可改参数、编写代码或对照压测。
+### Projects and execution limits
 
-| 服务 | 可以动手做的实验 | 模拟边界与相关资料 |
-|---|---|---|
-| Redis | 用 Redis 替换缓存，将容量调到 16 键，比较 LFU 和 LRU 命中率 | LFU 按本秒频率排序，LRU 按频率和确定性抽样估算最近访问顺序。[键淘汰策略](https://redis.io/docs/latest/develop/reference/eviction/) |
-| MySQL | 替换数据库，比较缓冲池大小、主键宽度、普通索引和覆盖索引 | 在通用 SQL 模型上增加二级索引主键字节、回表和页面成本。[InnoDB 索引](https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html) |
-| Kafka | 在存储前插入 Kafka，比较以租户或业务键分区的热点和批次大小 | 模拟写入分区、批量消费与确认等待。读取旁路，未持久化消息、维护 offset 或模拟副本丢失。[生产者配置](https://kafka.apache.org/41/configuration/producer-configs/) |
-| etcd | 设置 3 个成员，依次让 1 个和 2 个离线。比较默认读取和 serializable 本地读取 | 通过多数派和过期概率估算可用性。未实现 Raft，也不验证线性一致性。[API 保证](https://etcd.io/docs/v3.6/learning/api_guarantees/) |
-| S3 | 将固定路径改为分散前缀，观察对象键冲突和前缀负载 | 以对象键的第一段模拟分组，简化了自动扩展。[S3 性能设计](https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html) |
-| CDN | 在用户和 API 之间缓存请求，调整 TTL 与边缘区域数量 | 使用区域数量估算网络延迟和热点分散。 |
+Use the project menu to create, duplicate, import, or export a design. An export contains topology, handlers, shared code, inputs, and tests. Service state, SQL console changes, the virtual clock, and history stay local. Import creates a separate project. Review imported code before execution and check for sensitive data before sharing. Use synthetic records. Moving the HTML file, changing browsers, or clearing site data can affect local saves.
 
-**对象存储与目录实验**　先点 S3 替换数据库，再点 etcd 并选「连接 S3 元数据目录」。每个对象请求增加一次目录操作。进入数据样本，点 RPS 就能看到两次访问的开销。该路径用于体验目录依赖，未实现 Iceberg 快照或原子提交。
+JavaScript and Java requests have 16 MiB and about 280 ms of execution time. Python has 40 MiB and about 850 ms including interpreter startup. Limits include 150 host calls per request, 50 requests and 800 trace entries per batch, 64 KiB per stored item, and 2 MB for serialized project state. The worker times out after 6 seconds, or 18 seconds with Python. Handlers have no browser DOM or network access. A later error does not undo completed service writes. Use explicit SQL transactions where atomicity matters.
 
-所有参数和吞吐量都是教学模型内的设定。六种服务均在浏览器本地模拟，不发起云端调用，也不需要账号。
+## Servers and traces
 
-## 第一次流量挑战
+Click a component to see its servers. Select one to filter its logs. API servers start with three machines and use round robin. **Send request** in the server view executes the current payload and repeat count, so it can write data. The view selects the server that handled the final request. Try a batch of ten and inspect how work was distributed.
 
-1. 选择「短链接服务」，点击右上方「数据面板」，把工作负载切到「创建高峰」。查看分区负载、请求丢弃和查询路径。点任意分区筛选记录，点 RPS 展开该行的请求路径。
-2. 点击「组件代码」，选择数据库。对比租户分区、业务键哈希和单分区热点。尝试修改函数和分区数。查询只有短码，按租户分区需要广播。
-3. 在「表结构」里为 slug 建索引，观察读开销和索引维护成本。可以试试反转多列索引的列顺序。
-4. 回到「组件代码」，切换到 API。尝试按需读取字段，并将相同短码的并发读取合并。观察数据库传输和 API 负载。
-5. 按「对照压测」将已部署版本和草稿分别回放三个场景。选「部署改动」后再开始挑战。关闭工作台会放弃未部署的改动。架构连线和组件增删直接生效，支持撤销。
+Change the count with **−**, **+**, or the selector and apply. Most components support 1–16 servers. etcd supports 3, 5, or 7 members. Scaling preserves per-server capacity. The component shares code and data across its servers. Changes persist and can be undone. Adding machines can redistribute keys, but a single hot key can still overload one machine.
 
-## 流量挑战的设计空间
+[Server management](fleet.png) · [Service logs](service-logs.png) · [Request and response paths](duplex.png)
 
-同类画布组件共享基准容量。扩缩容在组件内的服务器管理页操作。并联时需要关注路由偏斜。点击组件库自动接线，拖到空地可以手动连接，点击连线可插入组件或断开。点击组件可修改逻辑、删除或连接下游。
+### Follow a hot key
 
-| 组件 | 代码返回值 | 主要取舍 |
+1. In the default URL shortener, choose **Hot key drill**. The game sends 9,000 RPS to an isolated copy using the saved input. A connected Redis GET is prewarmed. The first connected Redis is isolated during seconds 1–4 and recovers at second 5.
+2. Pause at **3s** and select the red database. The default short code concentrates work on MySQL M01. Compare load, reads, writes, queueing, and errors. Select a hot key to inspect the input and trace. Jump to **5s** to see recovery.
+3. Click **Users** for per-client failure rates, failure streaks, and churn. Scale a server during replay to rerun the test and compare the same second.
+
+Blue and orange parcels represent reads and writes. Green envelopes carry replies. Red envelopes indicate error responses. Lost packets, timeouts, and missing acknowledgments produce no reply on the affected hop. An API can still send a fallback response. The animation samples traffic and shows at most the last eight requests in a manual batch. Use the panel for counts.
+
+[Replay with client churn](conveyor.png) · [Hot keys by server](machines.png)
+
+### Logs and model assumptions
+
+- Filter by severity, key, SQL, or request ID. Select a request ID to follow an operation across services in virtual-time order. API logs include input, console output, status, and errors. Service logs include calls, hits, results, expiry, eviction, rollbacks, manual SQL, and outages.
+- Each instance keeps 250 recent entries in memory. Long values are truncated. Reloading or resetting clears logs. Isolated tests show their own traces. Challenge logs are per-second summaries of deployed nodes and clear on level changes.
+- Gray means idle or offline. Green means healthy. Yellow indicates a failure, at least 75% load, or more than 50 ms average queueing. Red indicates at least 20% failures, at least 95% load, or a hotspot. A machine at 65% load or above also counts as hot if its load reaches 1.8 times the cluster mean. Demand can exceed 100%.
+- Challenge SQL partitions map to simulated machines. Sandbox SQL defaults to four independent queues, each with a quarter of the reference pool. Routing hashes the business key, falling back to the last bound SQL value, `key`, `id`, or `table`. Data remains in one SQLite database per component. The simulator does not derive arbitrary SQL execution plans.
+- Each client group starts with 1,000 users. After three consecutive windows at or above 20% failure, each affected window loses `round(active × failure rate × 0.10)` users. Recovery stops further losses. Lost users stay gone for the run.
+- Challenges distribute normal traffic among Web, iOS, Android, and Desktop. Bot traffic does not count toward churn. Losses reduce the next second's demand. Sandbox clients use `client_id`, `clientId`, `client_key`, or `tenant_id`, then Web. Manual sends count 429 and 5xx responses per batch. Replay counts failures and timeouts per second and holds offered load constant. Seeking does not deduct users twice.
+
+
+## Load tests and faults
+
+In **Load & faults**, choose an endpoint and load profile. Try a Redis network partition from 2s to 4s and add a MySQL slowdown from 3s to 5s. Select the 3s bar to inspect the overlap. Compare queue time, database calls, errors, and timeouts. Pin the baseline, change the connection pool or handler, and run again. Baselines and detailed replay are session-only.
+
+- Choose uniform access, hot keys, bursts, cold cache, mixed reads and writes, or repeated inputs. For custom key distributions, supply a JSON array. With one input, the sampler rotates the dataset's business key. Cold-cache runs clear Redis and CDN data in the isolated copy every second, even if it stores application data.
+- Schedule up to five events. Start times are inclusive and recovery times exclusive. Options include network partitions, 180 ms extra latency, intermittent packet loss, lost write acknowledgments, cache flushes, and duplicate delivery. A flush runs once at the start of the event. Duplication repeats an adjacent request.
+- A standard run executes 36 sequential handler samples in an isolated copy, recording calls, results, and bytes. It replays those paths across six simulated seconds with up to 1,200 weighted arrivals per second. Each API call costs 0.55 ms plus service, network, and queueing time. API, SQL, and Redis settings assume three, four, and one server respectively.
+- Ordinary success means a 2xx or 3xx response within the timeout. Interview scoring also checks the expected result. Latency includes errors and timeouts. The replay weights calls for load calculations without repeating each write or running concurrent transactions. Use it to compare designs under common assumptions. Validate production sizing and concurrency separately.
+
+[Load test and fault replay](workload.png)
+
+## Cost and reliability
+
+Open **Cost** in the header and choose **Pin estimate**. Add an API server, then compare that with adding a Redis cluster. The server panel previews the monthly change before you apply it. The budget triggers a warning and never blocks deployment.
+
+The calculator uses illustrative USD rates. It bills provisioned servers and cluster management fees for the whole month, including idle, offline, and unconnected components. You set storage in GB. The model charges for operations, including failed attempts, and data transfer over active hours. Defaults are 100 GB and 730 hours per month. Adjust rates, budget, and traffic assumptions in the cost panel.
+
+| Mode | Traffic estimate |
+| --- | --- |
+| Manual requests | Latest batch extrapolated at your chosen RPS |
+| Load test | Average weighted demand over six seconds |
+| Challenge | Current second of demand and storage-layer throughput |
+
+After a design change the panel flags reused traffic samples. Repeat the test to refresh them. A short outage projected across a month can exaggerate costs. Compare scenarios at the same traffic level.
+
+[Monthly cost breakdown](billing.png) · [Fault drill comparison](incident.png)
+
+### Cache-aside and read-through
+
+In **Cost → Fault drills**, choose **Create read-through example**. This opens a separate project. Send GET twice. On the first request the cache fetches a record from MySQL and fills Redis before replying to the API. The second request needs no SQL. Send PUT and try GET again to observe invalidation.
+
+| Strategy | Who loads the missing value? |
+| --- | --- |
+| Cache-aside | API code calls Redis, queries SQL on a miss, then writes Redis. The default template can fall back to SQL when Redis is unavailable. |
+| Read-through | The simulated cache layer follows the Redis → MySQL connection. The API only needs Redis for this read. Direct SQL writes still need an API → MySQL connection. |
+
+In your own GET endpoint, choose the read-through template. Saving links the only available database automatically. With multiple databases, connect Redis to one chosen origin first. Ordinary `get` never queries SQL.
+
+```js
+const key = "url:" + req.slug;
+const value = await redis.getOrLoad(key, req.slug, "slug", "target_url", 60, 10, 2);
+if (value === null) return notFound();
+return value;
+```
+
+`getOrLoad` is a sandbox helper. Its arguments are the cache key, lookup value, lookup column, result column (or `*`), positive TTL, negative TTL, and breaker cooldown. Times are in virtual seconds. A missing result can be cached. Query errors never populate the cache. Two consecutive origin errors open the breaker. After cooldown, the next miss retries the origin. Set either protection to zero to disable it.
+
+Compare a warm cache, repeated nonexistent keys, a cache flush during a DB partition, simultaneous expiry with slow SQL, and a fourfold burst on a cold cache. The missing-key drill treats a timely 404 as a correct response. Unmodified read-through templates also run a control with negative caching and the breaker disabled. Compare SQL calls, P95, success, and monthly cost. Inspect the replay at 2s before scaling.
+
+[Read-through request path](read-through.png)
+
+## Challenges
+
+The three challenges use their own saved designs and a throughput model independent of sandbox handlers. In **URL shortener**, open **Metrics**, select the creation peak, and inspect the busiest partition. Select a partition to filter records, then click a row's RPS to trace its path.
+
+1. In **Component code**, compare tenant routing, hashing the business key, and forcing all traffic onto one shard. Reads only have the slug. Tenant routing forces a broadcast.
+2. In **Schema**, index `slug`. Compare read cost with index maintenance. Reverse a composite index to test the leading-column rule.
+3. Select the API, project only the needed fields, and coalesce requests for the same slug. Watch transfer volume and API load.
+4. Compare the draft and deployed design across all three scenarios. Deploy changes before starting. Closing the workbench discards undeployed edits. Wiring and component changes apply immediately and support undo.
+
+[Dashboard](dashboard.png) · [Before and after comparison](benchmark.png) · [Service palette](services.png)
+
+### Policy reference
+
+Nodes of the same type share baseline capacity. Scale servers inside the component. Click a connection to insert a component or disconnect it. Replacing a compatible node preserves its position and wiring and installs the chosen service's default policy. Undo restores the previous design.
+
+| Component | Example return value | Trade-off |
 | --- | --- | --- |
-| API | `{project: true, windowMs: 4}` | 投影减少传输与序列化。合并热点请求节约下游容量，同时引入等待。 |
-| 数据库 | `hash(req.slug) % shards` | 分区倾斜、广播和可用容量。单分区最多承担 2600 工作单位/秒，总量受数据库共享容量限制。 |
-| 缓存、CDN | `{key: req.slug, ttl: 30}` | 命中率、错键和过期读。后两项计入失败。 |
-| 限流器 | `req.rate > 40 ? 2 : 24` | 每个来源的请求配额，平衡异常拦截与正常用户误伤。 |
-| 负载均衡 | `hash(req.id) % targets` | 按下游连线顺序返回从 0 开始的编号，观察实例负载。 |
-| 消息队列 | `{batch: 32, wait: 10}` | 合并写入减少数据库开销，最大等待量以毫秒计，实际批次受流量限制。 |
+| API | `{project: true, windowMs: 4}` | Projection saves bytes and serialization. Coalescing adds wait time to save downstream work. |
+| Database | `hash(req.slug) % shards` | Routing determines skew and fan-out. A shard handles at most 2,600 work units/s within the shared capacity. |
+| Cache or CDN | `{key: req.slug, ttl: 30}` | Wrong keys and stale reads count as failures. |
+| Rate limiter | `req.rate > 40 ? 2 : 24` | Balance blocking bots against rejecting legitimate clients. |
+| Load balancer | `hash(req.id) % targets` | The return value is a zero-based index in outgoing connection order. |
+| Queue | `{batch: 32, wait: 10}` | Batching saves write work. Wait is in milliseconds. Arrival rate limits batch size. |
 
-策略编辑器可选 JavaScript、Python 或 Java。三种语法都转换为同一套受限表达式，使用相同的 hash 和数值计算规则。可用局部变量、if/else、return、条件表达式、算术、逻辑、位运算、结构化返回值和 hash、min、max、abs、floor、ceil、round。不可运行循环、任意函数、浏览器或网络调用。每个实例有自己的实现。
+Challenge policies in JavaScript, Python, and Java compile to the same restricted expressions. They share numeric and hashing behavior. Use local variables, if/else, return, conditionals, arithmetic, logic, bit operations, structured results, and `hash`, `min`, `max`, `abs`, `floor`, `ceil`, and `round`. Policies cannot run loops, arbitrary functions, or browser and network calls.
 
-数据库分区函数可读取 `shards` 和表中字段。其他组件可读取 `req` 业务字段、`req.rate` 来源频率、`req.write` 写标志、`targets`、`rps`、`wave`、`writes` 写占比和 `event` 事件标志。三关的查询键分别是 slug、client_key 和 order_no。
+Partition functions can use `shards` and row fields. Other components have request fields, `req.rate`, `req.write`, `targets`, `rps`, `wave`, `writes`, and `event`. The three lookup keys are `slug`, `client_key`, and `order_no`.
 
-SQL 编辑器支持一张固定业务表的 CREATE TABLE、行内 PRIMARY KEY 及多条 CREATE INDEX。保留业务字段，可以修改字段类型、宽度、主键以及复合索引。通过样本检查类型、长度与主键唯一性。查询按业务键等值过滤，投影时只取目标列。索引首列匹配才能用于查询，包含目标列的索引能覆盖投影查询。
+The schema editor accepts one business table, an inline `PRIMARY KEY`, and multiple `CREATE INDEX` statements. Keep the business columns. Change widths, types, primary key, and composite indexes. Validation checks sample values and primary-key uniqueness. Equality lookups use an index when the lookup column comes first. Including the returned column can cover a projected query.
 
-## 流量挑战的测量范围
+### Service experiments
 
-- 每关生成 192 条确定性合成记录，以加权请求组模拟读写和异常流量。每个场景 20 秒，第 7–12 秒发生事件。每秒重新估算资源竞争、缓存命中、过期、批量和延迟。工作台使用暂停时刻或用户选择的流量快照。
-- 查询计划、索引与行宽开销、队列等待是教学模型的估算。没有运行数据库进程、持久化逐次写入、维护跨秒队列积压或模拟真实缓存淘汰。分区函数引用业务键以外的列时，模拟器保守地按广播处理读取。
-- 成功率只含正常请求，P95 按成功请求数加权。场景按 20 个逐秒指标的平均值判定。短链和订单另考察写入成功率，限流关另考察异常拦截率。通关后按成功率和延迟计分。
-- 图表在开始前使用示意历史，正式运行后逐秒替换。调节流量只影响沙盘。对照压测始终回放本关全部正式场景。
+| Service | Experiment | Model and references |
+| --- | --- | --- |
+| Redis | Set the capacity to 16 keys and compare LFU with LRU. | LFU ranks this second's frequency. LRU approximates recency with deterministic sampling. [Eviction policies](https://redis.io/docs/latest/develop/reference/eviction/) |
+| MySQL | Compare buffer pools, primary key widths, and covering indexes. | The model adds secondary-index key bytes, page costs, and row lookups. [InnoDB indexes](https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html) |
+| Kafka | Route by tenant or business key and compare hot partitions. | Writes model partitioning, batching, and acknowledgments. Reads bypass Kafka. Challenges omit durable offsets and replica loss. [Producer configuration](https://kafka.apache.org/41/configuration/producer-configs/) |
+| etcd | Take one and then two members of a three-node cluster offline. Compare local and quorum reads. | Majority availability and stale-read probabilities approximate behavior. [API guarantees](https://etcd.io/docs/v3.6/learning/api_guarantees/) |
+| S3 | Spread keys across prefixes. | The first path segment groups load. Autoscaling is simplified. [S3 performance](https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html) |
+| CDN | Tune TTL and edge-region count ahead of the API. | Regions affect network delay and the spread of hot keys. |
 
-## 源码与测试
+To model a catalog dependency, replace the database with S3 and connect etcd as the S3 catalog. Each object access adds a metadata operation. Inspect the row trace to compare both costs. This path models the dependency without implementing atomic snapshot publication.
 
-- `engine.js` 管理关卡、流量、资源和请求追踪。`policy.js` 定义代码解释器、样本、数据类型与查询成本。
-- `app.js` 管理地图交互和挑战。`lab.js` 实现工程工作台。`art.js` 绘制像素组件与背景。
-- `prototype.js` 管理项目、模板、追踪和场景测试。`sandbox.js` 在 Worker 中执行请求并维护服务数据。
-- `billing.js` 计算资源与流量账单。`economy.js` 管理费率、预算、对照与缓存故障演练。
-- `traffic.js` 统计机器、热键和客户端流失。`conveyor.js` 绘制双向数据流并控制回放。`fleet.js` 管理服务器视图、扩缩容和单机日志。
-- `practice.js` 定义题目、判分和复习统计。`workload.js` 生成请求与模拟排队。`replicas.js` 实现消息事件和单键历史检查。`arena.js` 连接各交互页面。
-- 使用 Node.js 22 或更新版本执行 `node --test`，运行 `node build.js` 重新生成单文件游戏。
-- JavaScript 语法解析使用本地打包的 Acorn 8.14.1。MIT 许可见 `acorn.LICENSE`，也包含在独立 HTML 中。
-- `journal.js` 负责各实例的操作日志和请求关联。`languages.js` 管理语法转换和模板。`grammars.js` 内嵌 Skulpt、Lezer 及许可。
-- `runtime.js` 已内嵌 QuickJS 和 sql.js 的 WASM 与许可。打开游戏或重新生成 HTML 都不需要安装依赖。只有更新运行时才需在项目目录执行以下命令。
+### What the score measures
+
+Each level uses 192 deterministic synthetic records and weighted cohorts of reads, writes, and bots. A scenario runs for 20 seconds with an incident during seconds 7–12. The model recalculates contention, cache hits, expiry, batching, and latency each second. Query plans, index costs, row widths, and queueing are approximations. The challenge does not persist individual writes, maintain queue backlogs across seconds, or run real database processes. Reading non-lookup fields in a partition policy conservatively triggers broadcast reads.
+
+Success counts normal requests. P95 weights successful requests. The score uses the average of the 20 per-second readings. Link and sale challenges also require write success. The limiter checks bot blocking. After passing, higher success and lower latency improve the score. Preview charts start with illustrative history. Live measurements replace it each second. Traffic sliders affect preview only. Comparison tests use the level's official scenarios.
+
+## Interviews
+
+Choose **Interviews → URL shortener** and start with free practice. Each attempt creates a project with starter routes, inputs, and connections. Implement the handlers and change the topology as needed. Grading matches method and path.
+
+1. **Clarify** the requirements. Ask “How many writes per day?” or “What if Redis goes down?” The local interviewer matches keywords to five topics. You can select a topic directly.
+2. **Estimate capacity** with numbers or formulas. For example, enter `10000000 * (100 + 1) * 4 / 86400` for the URL shortener's peak QPS. Estimates within 10% earn credit.
+3. **Build & test** the endpoints. The sample run checks the first three steps. Expand failures for expected values and traces. Return to the canvas to edit wiring or inspect logs. Select the interview title to resume. Free practice can create a separate copy with a JavaScript reference solution.
+4. **Compare peak tests.** Testing your estimate uses your traffic and resource assumptions. The grading preview uses the exercise's peak and standard successful path. KV and snapshot cases seed an initial version. Resource edits in the load-test dialog apply to that run. Set grading resources in the capacity tab.
+5. **Discuss trade-offs.** Record assumptions, answer the multiple-choice question, and submit. The role determines the follow-up. Open-ended notes are for human review.
+6. **Review** the report. Copy the full suite into the test editor for replay. Existing tests change only when you save steps. Practice again with your current design to compare scores. The question bank summarizes the latest independent attempt per exercise, excluding reference copies.
+
+| Exercise | Checks | Main requirements |
+| --- | ---: | --- |
+| URL shortener | 9 | Creates, overwrites, cache consistency, and fallback |
+| API rate limiter | 12 | Tenant isolation, 60-second windows, fail-closed behavior |
+| Flash sale | 11 | Stock conservation, retries, and sold-out behavior |
+| Notification deduplication | 7 | Kafka records and lost acknowledgments |
+| Versioned KV | 9 | Conditional updates, conflicts, and partition recovery |
+| Snapshot catalog | 7 | Independent versions, stale bases, and object store outages |
+
+Timed attempts last 15, 30, 45, or 60 real minutes. Reloading, closing the page, and switching projects do not stop the clock. At expiry the game grades the saved handlers. If you left the project, it grades them when you return. Timed practice hides hints and reference code. All checks are local, so use this for self-assessment or paired practice.
+
+The 100 points cover requirements (10), capacity (15), correctness (35), recovery (15), peak quality (15), and trade-offs (10). A broken critical invariant caps the score at 59. The success and latency targets are evaluated separately. Review exports contain notes, code, and detailed cases. Check them before sharing.
+
+[Question bank](interview.png) · [Scored review](review.png)
+
+## Replica lab
+
+Try **Stale read**. Isolate C, have A write v1 with two acknowledgments, then read v0 from C with one vote. Move through the timeline to locate the acknowledged write and subsequent stale read. Try a majority read, then recovery and read repair. Pause after starting a request to interleave operations, network partitions, crashes, restarts, or disk loss.
+
+The checker starts from v0 and searches for a legal ordering of up to 12 single-key operations consistent with real time. Timed-out writes may have taken effect. Timed-out reads do not count as successful reads. Finding one valid ordering only establishes linearizability for that history. The lab uses global version numbers and fixed message delays.
+
+**Create KV project** generates editable JavaScript that calls three Redis instances sequentially. It carries over W, R, and repair settings. It does not copy in-flight events. Replay the scenario tests. W=2 and R=1 can return a stale value in step three. W=2 and R=2 can see the newer value in this scenario. The generated project assumes a single writer and a virtual clock.
+
+Save a named shared module in the editor to reuse code across projects. Reusing the name adds a version. Append the module to another project in the same language, verify client aliases, resolve naming conflicts, and save. Imported copies are independent.
+
+[Stale read](replica-lab.png) · [Quorum read](quorum.png)
+
+## Development
+
+Use Node.js 22 or newer. The repository includes the offline dependencies. No package install is required for the normal build.
+
+```sh
+node --test
+node build.js
+```
+
+Edit the source files, then regenerate `StackRush.html` before committing. Open `index.html` to test the source version. Browser storage can be separate for the two file paths.
+
+| Area | Files |
+| --- | --- |
+| Canvas, challenges, and sprites | `app.js`, `engine.js`, `policy.js`, `lab.js`, `art.js` |
+| Endpoints, test scenarios, service state, and logs | `prototype.js`, `sandbox.js`, `journal.js`, `languages.js` |
+| Load, client churn, traffic animation, and server views | `workload.js`, `traffic.js`, `conveyor.js`, `fleet.js` |
+| Estimates and fault drills | `billing.js`, `economy.js` |
+| Interviews and replicated KV experiments | `practice.js`, `arena.js`, `replicas.js` |
+| Interface translations | `messages.js`, `locale.js` |
+
+Translation rows use English, Simplified Chinese, and Japanese in that order. Keep keys stable. The static shell in `index.html` uses the English page labels. Dynamic views and worker messages use the selected dictionary. Keep request fields, status codes, route names, and other protocol values independent of the display language.
+
+The parser uses Acorn 8.14.1 under the [MIT license](acorn.LICENSE). `grammars.js` bundles Skulpt and Lezer. `runtime.js` bundles QuickJS and sql.js WebAssembly. The bundles include their respective license notices.
+
+Only when updating the runtime bundles, install the pinned dependencies and rebuild them.
 
 ```sh
 npm install --no-save --no-package-lock quickjs-emscripten-core@0.32.0 @jitl/quickjs-singlefile-cjs-release-sync@0.32.0 sql.js@1.17.0 esbuild@0.28.2 skulpt@1.2.0 @lezer/java@1.2.4 @lezer/python@1.1.22

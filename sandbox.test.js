@@ -312,3 +312,20 @@ test('Failed origins never fill, open a breaker after two errors, and probe afte
   assert.equal(res.traces.filter((t) => t.origin).length, 3);
   assert.equal(res.traces.find((t) => t.idx === 2).error, '回源熔断中');
 });
+
+test('The offline worker reports service errors in the selected language and leaves data intact', async () => {
+  const { messagesFor } = require('./messages');
+  const startWorker = require('./sandbox');
+  try {
+    for (const locale of ['en', 'zh', 'ja']) {
+      const messages = messagesFor(locale);
+      startWorker(messages);
+      const result = await job('try { redis.get(null); } catch (e) { return [e.message, req.slug]; }', {
+        requests: [{ slug: '缓存・キャッシュ' }],
+      });
+      assert.deepEqual(result.responses[0].body, [messages.validKeyNameRequired, '缓存・キャッシュ']);
+    }
+  } finally {
+    startWorker();
+  }
+});

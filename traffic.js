@@ -1,7 +1,8 @@
 'use strict';
+if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('zh');
 // Cohorts represent simulated audiences, not distinct application accounts.
 const trafficModel = (() => {
-  const names = ['Web', 'iOS', 'Android', '桌面端'];
+  const names = ['Web', 'iOS', 'Android', ui.desktop];
   function client(input) {
     return String(
       input?.client_id ?? input?.clientId ?? input?.client_key ?? input?.tenant_id ?? 'Web'
@@ -61,10 +62,10 @@ const trafficModel = (() => {
     return Number.isInteger(v) && v >= 1 && v <= 16 ? v : baseCount(type);
   }
   function resize(n, count) {
-    if (!Number.isInteger(count) || count < 1 || count > 16) throw Error('机器数需为 1 到 16 的整数');
+    if (!Number.isInteger(count) || count < 1 || count > 16) throw Error(ui.enter116Servers);
     if (n.type === 'etcd') {
-      if (![3, 5, 7].includes(count)) throw Error('etcd 支持 3、5、7 个成员');
-      if (n.failed > count) throw Error('请先恢复离线成员');
+      if (![3, 5, 7].includes(count)) throw Error(ui.etcdSupports35Or7);
+      if (n.failed > count) throw Error(ui.restoreOfflineMembersFirst);
       n.members = count;
     } else if (['mysql', 'db'].includes(n.type)) n.shards = count;
     else n.servers = count;
@@ -85,10 +86,7 @@ const trafficModel = (() => {
     ].includes(op);
   function keyFor(kind, t, input, field) {
     const key = kind === 'mysql' ? input[field] ?? t.routeKey : t.routeKey;
-    return String(key ?? input.key ?? input.id ?? input.table ?? input[field] ?? '(未指定键)').slice(
-      0,
-      96
-    );
+    return String(key ?? input.key ?? input.id ?? input.table ?? input[field] ?? ui.noKey).slice(0, 96);
   }
   // The challenge engine uses fractional demand, so round-robin front ends
   // divide each cohort evenly. SQL machines instead own specific shards.
@@ -111,14 +109,14 @@ const trafficModel = (() => {
     });
   }
   function health(m, avg = 0) {
-    if (m.down) return ['offline', '离线'];
+    if (m.down) return ['offline', ui.offline];
     const volume = m.reads + m.writes;
-    if (!volume) return ['idle', '空闲'];
+    if (!volume) return ['idle', ui.idle];
     if (m.load >= 0.95 || (m.load >= 0.65 && m.load >= 1.8 * avg))
-      return ['hot', m.load >= 0.95 ? '过载' : '热点'];
-    if (m.errors / volume >= 0.2) return ['hot', '异常'];
-    if (m.load >= 0.75 || m.errors > 0 || m.wait / volume > 50) return ['warm', '预警'];
-    return ['good', '健康'];
+      return ['hot', m.load >= 0.95 ? ui.overload : ui.hotspot];
+    if (m.errors / volume >= 0.2) return ['hot', ui.error2];
+    if (m.load >= 0.75 || m.errors > 0 || m.wait / volume > 50) return ['warm', ui.warning];
+    return ['good', ui.healthy];
   }
   function machine() {
     return { work: 0, load: 0, reads: 0, writes: 0, wait: 0, errors: 0, keys: new Map() };

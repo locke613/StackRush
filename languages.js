@@ -1,4 +1,5 @@
 'use strict';
+if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('zh');
 const langNames = { js: 'JavaScript', python: 'Python', java: 'Java' };
 const syntaxTrees = typeof module === 'undefined' ? grammars : require('./grammars').grammars;
 
@@ -12,10 +13,10 @@ function parseLang(language, source, prefix = 0) {
         const line = Math.max(1, source.slice(0, n.from).split('\n').length - prefix);
         throw Error(
           langNames[language] +
-            ' 第 ' +
+            ` ${ui.step} ` +
             line +
-            ' 行语法错误，检查 ' +
-            (source.slice(n.from, n.from + 16).split('\n')[0] || '行尾')
+            ` ${ui.syntaxErrorOnRowCheck} ` +
+            (source.slice(n.from, n.from + 16).split('\n')[0] || ui.rowEnd)
         );
       }
     },
@@ -27,7 +28,7 @@ function javaRuntime() {
     Arrays = { asList: List.of };
   const Map = {
     of: (...values) => {
-      if (values.length % 2) throw Error('Map.of 需要成对的键和值');
+      if (values.length % 2) throw Error(`Map.of requires key-value pairs`);
       return Object.fromEntries(
         Array.from({ length: values.length / 2 }, (_, i) => [values[2 * i], values[2 * i + 1]])
       );
@@ -64,7 +65,7 @@ function javaRuntime() {
     }
     if (op === 'intValue' || op === 'longValue') return Math.trunc(o);
     if (op === 'doubleValue') return Number(o);
-    if (typeof o[op] !== 'function') throw Error('不支持该方法 · ' + op);
+    if (typeof o[op] !== 'function') throw Error(`Unsupported method · ` + op);
     return o[op](...args);
   };
 }
@@ -80,13 +81,13 @@ function compileJava(source, library = '', policy = false) {
   }
   const body = root.getChild('ClassDeclaration')?.getChild('ClassBody');
   const handler = body?.getChild('MethodDeclaration');
-  if (!handler || children(root).length !== 1) throw Error('请填写 Java 方法体');
+  if (!handler || children(root).length !== 1) throw Error(ui.pleaseFillInTheJavaMethod);
   function emit(n) {
     const cs = children(n),
       first = cs[0],
       last = cs.at(-1);
     const unsupported = () => {
-      throw Error('Java 暂不支持 ' + n.name + ' · ' + raw(n).slice(0, 50));
+      throw Error(`${ui.javaNotYetSupported} ` + n.name + ' · ' + raw(n).slice(0, 50));
     };
     switch (n.name) {
       case 'LocalVariableDeclaration':
@@ -189,7 +190,7 @@ function compileJava(source, library = '', policy = false) {
   try {
     parser.parse('function handler(req){\n' + result + '\n}', { ecmaVersion: 'latest' });
   } catch {
-    throw Error('Java 方法体含不支持的表达式或重复定义');
+    throw Error(ui.javaMethodBodyContainsUnsupportedExpressions);
   }
   return result;
 }
@@ -329,12 +330,12 @@ if (typeof module !== 'undefined') module.exports = { parseLang, compileJava, la
 // Challenge hooks are evaluated for every traffic sample. Normalize their small,
 // finite expression language into the existing checked policy interpreter.
 function policyField(token) {
-  if (!/^["'][A-Za-z_]\w*["']$/.test(token)) throw Error('字段名应为字符串常量');
+  if (!/^["'][A-Za-z_]\w*["']$/.test(token)) throw Error(ui.fieldNameMustBeAString);
   return token.slice(1, -1);
 }
 function policySource(source, language) {
   if (!language || language === 'js') return source;
-  if (source.length > 3500) throw Error('代码最长 3500 字符');
+  if (source.length > 3500) throw Error(ui.codeLengthLimit3500Characters);
   if (language === 'java') return compileJava(source, '', true);
   const tree = parseLang('python', source);
   function emit(n) {
@@ -389,7 +390,7 @@ function policySource(source, language) {
       default:
         if (!n.firstChild) return raw;
     }
-    throw Error('策略不支持 ' + n.name);
+    throw Error(`${ui.policyNotSupported} ` + n.name);
   }
   return emit(tree);
 }
@@ -437,7 +438,7 @@ function policyExample(source, language) {
       case 'CallExpression':
         return code(n.callee) + '(' + n.arguments.map(code).join(', ') + ')';
       default:
-        throw Error('缺少策略模板 ' + n.type);
+        throw Error(`${ui.missingPolicyTemplate} ` + n.type);
     }
   }
   return tree.body.map(code).join('\n');

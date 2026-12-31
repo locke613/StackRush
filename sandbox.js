@@ -1,6 +1,6 @@
 // This function is serialized into an offline worker together with the bundled runtimes.
 // Only JSON crosses the QuickJS boundary. No application JS executes in the page realm.
-function sandboxWorker() {
+function sandboxWorker(ui = require('./messages').messagesFor('zh')) {
   const encode = (bytes) => {
     let str = '';
     for (let i = 0; i < bytes.length; i += 8192)
@@ -11,7 +11,7 @@ function sandboxWorker() {
   const size = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
   const keyOf = (value) => {
     if (!['number', 'string'].includes(typeof value) || String(value).length > 1024)
-      throw Error('需要有效的键名');
+      throw Error(ui.validKeyNameRequired);
     return String(value);
   };
   function check(test, msg) {
@@ -70,7 +70,9 @@ def sleep(ms):
     } catch (e) {
       const line = e.traceback?.at(-1)?.lineno - helpers.split('\n').length + 1;
       throw Error(
-        'Python · ' + String(e).replace(/ on line \d+$/, '') + (line > 0 ? ' · 第 ' + line + ' 行' : '')
+        'Python · ' +
+          String(e).replace(/ on line \d+$/, '') +
+          (line > 0 ? `  · line  ` + line + ` ` : '')
       );
     }
   }
@@ -134,22 +136,22 @@ def sleep(ms):
         db.run(method);
         return true;
       }
-      check(typeof query === 'string' && query.length < 16000, '需要 SQL 语句');
+      check(typeof query === 'string' && query.length < 16000, ui.sqlStatementRequired);
       check(
         /^\s*(SELECT|WITH|CREATE|ALTER|DROP|INSERT|UPDATE|DELETE|EXPLAIN|REPLACE)\b/i.test(query),
-        '该 SQL 未开放。事务请用 begin / commit / rollback'
+        ui.thisSqlIsNotEnabledUse
       );
       const statements = db.iterateStatements(query);
       const stmt = statements.next().value;
-      check(stmt, '需要 SQL 语句');
+      check(stmt, ui.sqlStatementRequired);
       try {
-        check(!statements.getRemainingSQL().trim(), '每次只能执行一条 SQL 语句');
+        check(!statements.getRemainingSQL().trim(), ui.onlyOneSqlStatementCanBe);
         stmt.bind(params);
         const rows = [];
         while (stmt.step()) {
           rows.push(stmt.getAsObject());
           if (method === 'query' || method === 'one') break;
-          if (rows.length > 500) throw Error('返回超过 500 行，请使用 LIMIT');
+          if (rows.length > 500) throw Error(ui.resultExceeds500RowsPleaseUse);
         }
         if (method === 'run') return { changes: db.getRowsModified() };
         return method === 'all' ? rows : rows[0] ?? null;
@@ -177,12 +179,12 @@ def sleep(ms):
       return m;
     }
     function tick(ms) {
-      check(Number.isFinite(ms) && ms >= 0 && ms <= 31536000000, '时间必须在 0 到 365 天之间');
+      check(Number.isFinite(ms) && ms >= 0 && ms <= 31536000000, ui.timeMustBeBetween0And);
       state.time += ms;
     }
     function invoke(n, op, args) {
       const s = store(n);
-      if (n.offline) throw Error(n.alias + ' 已离线');
+      if (n.offline) throw Error(n.alias + ` ${ui.offline3}`);
       if (n.kind === 'mysql') return sql(n, op, ...args);
       const m = entries(n);
       const [first, second, third] = args;
@@ -190,11 +192,11 @@ def sleep(ms):
       const old = m.get(key);
       function expiration(ttl) {
         if (ttl == null) return null;
-        check(Number.isFinite(ttl) && ttl > 0 && ttl <= 31536000, 'ttl 应为正数，单位为秒');
+        check(Number.isFinite(ttl) && ttl > 0 && ttl <= 31536000, ui.ttlMustBeAPositiveNumber);
         return state.time + ttl * 1000;
       }
       function put(value, expires = null, kind) {
-        check(value !== undefined && size(value) <= 65536, '单项上限为 64 KB');
+        check(value !== undefined && size(value) <= 65536, ui.singleItemLimitIs64Kb);
         if (n.kind === 'redis' && !old && m.size >= (n.entries || 192)) {
           const score = (v) => (n.eviction === 'LFU' ? v.freq : v.last);
           const victim = [...m].sort((a, b) => score(a[1]) - score(b[1]))[0];
@@ -251,12 +253,12 @@ def sleep(ms):
             Number.isSafeInteger(base) &&
               Number.isSafeInteger(delta) &&
               Number.isSafeInteger(base + delta),
-            'INCR 需要整数'
+            ui.incrRequiresAnInteger
           );
           return put(base + delta, old?.expires ?? null).value;
         }
         if (op === 'hset' || op === 'hget' || op === 'hgetall') {
-          check(!old || old.kind === 'Hash', 'WRONGTYPE · 需要 Hash');
+          check(!old || old.kind === 'Hash', ui.wrongtypeHashRequired);
           if (op === 'hgetall') return hit();
           const f = keyOf(second);
           if (op === 'hget') {
@@ -267,10 +269,10 @@ def sleep(ms):
           return true;
         }
         if (op === 'zadd' || op === 'zrange') {
-          check(!old || old.kind === 'Sorted Set', 'WRONGTYPE · 需要 Sorted Set');
+          check(!old || old.kind === 'Sorted Set', ui.wrongtypeSortedSetRequired);
           const list = old?.value || [];
           if (op === 'zrange') return list.slice(second, third === -1 ? undefined : third + 1);
-          check(Number.isFinite(second), '分数必须是数字');
+          check(Number.isFinite(second), ui.scoreMustBeANumber);
           const member = keyOf(third);
           put(
             [...list.filter((x) => x.member !== member), { score: second, member }].sort(
@@ -298,7 +300,7 @@ def sleep(ms):
         if (op === 'listObjects') return [...m.keys()].filter((k) => k.startsWith(key));
       }
       if (n.kind === 'etcd') {
-        if (n.members - n.failed <= n.members / 2) throw Error('etcd 无多数派');
+        if (n.members - n.failed <= n.members / 2) throw Error(ui.etcdHasNoQuorum);
         if (op === 'get') return hit();
         if (op === 'put') return put(second).rev;
         if (op === 'delete') return m.delete(key);
@@ -308,7 +310,7 @@ def sleep(ms):
           return true;
         }
       }
-      throw Error(n.alias + ' 不支持 ' + op);
+      throw Error(n.alias + ` ${ui.unsupported} ` + op);
     }
     const traces = [],
       responses = [];
@@ -379,7 +381,8 @@ def sleep(ms):
           traces.push(item);
           tick(ms);
           store(n).calls++;
-          if (lost || fault === 'partition') throw Error(n.alias + (lost ? ' 丢包超时' : ' 网络分区'));
+          if (lost || fault === 'partition')
+            throw Error(n.alias + (lost ? ` ${ui.packetTimeout}` : ` ${ui.networkPartition}`));
           const value = invoke(n, op, args);
           item.bytes = size(args) + size(value ?? null);
           if (
@@ -403,10 +406,10 @@ def sleep(ms):
             ].includes(op)
           ) {
             item.noReply = true;
-            throw Error(n.alias + ' 写入已执行，确认丢失');
+            throw Error(n.alias + ` ${ui.writeExecutedAcksLost}`);
           }
           const result = JSON.stringify({ value });
-          check(result.length <= 128000, '结果太大，请缩小查询范围');
+          check(result.length <= 128000, ui.resultTooLargePleaseNarrowThe);
           item.value = short(value);
           if (['get', 'hget', 'getObject', 'query', 'one'].includes(op)) item.hit = value !== null;
           return { item, value };
@@ -418,16 +421,16 @@ def sleep(ms):
       // A simulated cache-side loader. The only DB it can use is the topology's origin.
       function loadThrough(n, [key, lookup, field, column, ttl = 60, negativeTTL = 0, cooldown = 0]) {
         const db = ids.get(n.origin);
-        check(db?.kind === 'mysql', '请先连线 Redis → MySQL');
+        check(db?.kind === 'mysql', ui.connectRedisMysqlFirst);
         check(
           seed.fields.includes(field) && (column === '*' || seed.fields.includes(column)),
-          '请使用数据集中的列名'
+          ui.pleaseUseColumnNamesFromThe
         );
-        check(typeof lookup === 'string' || typeof lookup === 'number', '查询键需要字符串或数字');
+        check(typeof lookup === 'string' || typeof lookup === 'number', ui.queryKeyNeedsAStringOr);
         check(
           [ttl, negativeTTL, cooldown].every((v) => Number.isFinite(v) && v >= 0 && v <= 31536000) &&
             ttl > 0,
-          '请检查 TTL 和熔断秒数'
+          ui.pleaseCheckTtlAndCircuitBreaker
         );
         const { item, value } = callService(n, 'get', [key], caller, { loader: true });
         if (item.hit) return value;
@@ -438,7 +441,7 @@ def sleep(ms):
         }
         const cache = store(n);
         if (cooldown && cache.openUntil > state.time && cache.origin === db.id) {
-          item.error = '回源熔断中';
+          item.error = ui.circuitOpen;
           throw Error(item.error);
         }
         let row;
@@ -458,7 +461,7 @@ def sleep(ms):
           if (cooldown && cache.failures >= 2) {
             cache.openUntil = state.time + cooldown * 1000;
             item.tripped = true;
-            record(n, 'BREAKER', '连续回源失败，暂停 ' + cooldown + 's', 'WARN');
+            record(n, 'BREAKER', `${ui.consecutiveOriginFetchFailuresPaused} ` + cooldown + 's', 'WARN');
           }
           throw e;
         }
@@ -475,20 +478,23 @@ def sleep(ms):
       }
       const host = vm.newFunction('__io', (str) => {
         try {
-          check(++calls <= 150, '单次请求最多调用 150 次');
+          check(++calls <= 150, ui.maximum150InvocationsPerRequest);
           const wire = vm.getString(str);
-          check(wire.length <= 96000, '调用参数太长');
+          check(wire.length <= 96000, ui.callParameterTooLong);
           const [id, op, args] = JSON.parse(wire);
-          check(typeof op === 'string' && Array.isArray(args), '调用格式错误');
+          check(typeof op === 'string' && Array.isArray(args), ui.callFormatError);
           if (id === -1) {
             if (op === 'sleep') tick(args[0]);
             else if (['log', 'warn', 'error'].includes(op))
               traces.push({ idx, time: state.time, name: 'console', op, args: short(args), ms: 0 });
-            else check(op === 'now', '未知操作');
+            else check(op === 'now', ui.unknownOperation);
             return vm.newString(JSON.stringify({ value: state.time }));
           }
           const n = ids.get(id);
-          check(n && n.connected && allowed[n.kind]?.split(' ').includes(op), '服务未连接或方法不存在');
+          check(
+            n && n.connected && allowed[n.kind]?.split(' ').includes(op),
+            ui.serviceDisconnectedOrMethodNotFound
+          );
           const value = op === 'getOrLoad' ? loadThrough(n, args) : callService(n, op, args).value;
           return vm.newString(JSON.stringify({ value }));
         } catch (e) {
@@ -562,7 +568,7 @@ ${body}
           const job = rt.executePendingJobs(64);
           if (job.error) {
             job.error.dispose();
-            throw Error('异步执行中断');
+            throw Error(ui.asyncExecutionInterrupted);
           }
           if (job.value === 0) break;
         }
@@ -573,11 +579,11 @@ ${body}
         } finally {
           result.dispose();
         }
-        check(text && text !== 'undefined' && text.length < 160000, '请求没有结束，或返回数据过大');
+        check(text && text !== 'undefined' && text.length < 160000, ui.requestNotFinishedOrReturnedData);
         const out = JSON.parse(text);
         check(
           Number.isInteger(out?.status) && out.status >= 100 && out.status < 600,
-          '无效的响应状态码'
+          ui.invalidResponseStatusCode
         );
         return { ...out, time: start, ms: state.time - start };
       } catch (e) {
@@ -586,7 +592,7 @@ ${body}
         for (const [id, db] of dbs)
           try {
             db.run('ROLLBACK');
-            record(ids.get(id), 'ROLLBACK', '请求结束，回滚未提交的事务', 'WARN');
+            record(ids.get(id), 'ROLLBACK', ui.requestFinishedRollbackUncommittedTransactions, 'WARN');
           } catch {}
         requestIndex = null;
         vm.dispose();
@@ -600,7 +606,7 @@ ${body}
       if (cmd === 'reset') delete state.stores[job.node];
       if (cmd === 'sql') {
         const n = ids.get(job.node);
-        check(n?.kind === 'mysql', '需要 SQL 实例');
+        check(n?.kind === 'mysql', ui.sqlInstanceRequired);
         const rows = sql(n, 'all', job.sql);
         responses.push({ status: 200, body: rows, ms: 0 });
       }
@@ -625,14 +631,14 @@ ${body}
               responses.at(-1).published = events.map(({ key, value }) => ({ key, value }));
             }
           } else responses.push({ status: 200, ms: 0 });
-          if (traces.length > 800) throw Error('测试调用超过 800 步');
+          if (traces.length > 800) throw Error(ui.testCallsExceed800Steps);
         }
       }
       if (cmd === 'run') {
         for (let i = 0; i < requests.length; i++) {
           tick(1);
           responses.push(execute(requests[i], i));
-          if (traces.length > 800) throw Error('本轮调用超过 800 步，请减少请求数');
+          if (traces.length > 800) throw Error(ui.thisRoundExceeds800StepsPlease);
         }
       }
       for (const n of services) {
@@ -664,7 +670,7 @@ ${body}
           s.database = encode(db.export());
         } else s.items = [...entries(n)];
       }
-      check(size(state) < 2000000, '沙盘数据超过 2 MB，本次运行未保存。请先清理数据');
+      check(size(state) < 2000000, ui.sandboxDataExceeds2MbThis);
       return { state, views, traces, responses, audit };
     } finally {
       for (const db of dbs.values()) db.close();

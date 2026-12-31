@@ -55,59 +55,61 @@ function benchmarkForm() {
   const routes = graph.routes.map((r) => [r.id, r.method + ' ' + r.path + ' · API #' + r.api]);
   const services = servicesFor().map((n) => [n.id, n.alias]);
   arenaPage(
-    '接口压测与故障注入',
+    ui.loadTestFaultInjection,
     `<div class="benchLayout"><section>
- <h3>请求样本</h3>
+ <h3>${ui.requestSamples}</h3>
  <div class="formgrid">
- ${selectField('主接口', 'benchRoute', routes, c.route)}
- ${selectField('流量分布', 'benchShape', Object.entries(shapes), c.shape)}
- ${selectField('混合流量的第二接口 · 1/3', 'benchSecond', routes, c.second)}
- ${numberField('目标 RPS', 'benchRps', c.rps, 1, 2000000)}
+ ${selectField(ui.primaryEndpoint, 'benchRoute', routes, c.route)}
+ ${selectField(ui.trafficDistribution, 'benchShape', Object.entries(shapes), c.shape)}
+ ${selectField(ui.secondEndpointOfMixedTraffic, 'benchSecond', routes, c.second)}
+ ${numberField(ui.targetRps, 'benchRps', c.rps, 1, 2000000)}
  ${selectField(
-   '数据起点',
+   ui.startingState,
    'benchState',
    [
-     [0, '全新样本'],
-     [1, '当前数据副本'],
+     [0, ui.freshSamples],
+     [1, ui.copyOfCurrentData],
    ],
    +c.current
  )}
- ${numberField('超时上限 · ms', 'benchTimeout', c.timeout, 1, 60000)}
- </div><div class="notes">使用接口中保存的 JSON 或请求数组。单条输入按样本表轮换业务键，热点模式每 6 条有 5 条使用首个键。「重复当前输入」保留原值。冷缓存模式每秒开始时清空全部 Redis 和 CDN 数据。</div>
- <h3>资源假设</h3><div class="formgrid trio">
- ${numberField('API 并行槽 · 3 台基准', 'benchCpu', c.cpu, 1, 512)}${numberField(
-      'SQL 连接池 · 4 台基准',
+ ${numberField(ui.timeoutLimitMs, 'benchTimeout', c.timeout, 1, 60000)}
+ </div><div class="notes">${ui.useJsonOrRequestArraysSaved}</div>
+ <h3>${ui.resourceAssumptions}</h3><div class="formgrid trio">
+ ${numberField(ui.apiSlots3Servers, 'benchCpu', c.cpu, 1, 512)}${numberField(
+      ui.sqlPool4Servers,
       'benchPool',
       c.pool,
       1,
       2048
-    )}${numberField('带宽 · Mbps', 'benchNet', c.bandwidth, 1, 100000)}${numberField(
-      'Redis 并行槽',
+    )}${numberField(ui.bandwidthMbps, 'benchNet', c.bandwidth, 1, 100000)}${numberField(
+      ui.redisSlots,
       'benchCache',
       c.cacheSlots,
       1,
       1024
     )}
  </div></section>
- <section class="panel"><h3>故障时间线</h3><div class="formgrid">
- ${selectField('目标实例', 'benchTarget', services, c.target)}
- ${selectField('事件', 'benchFault', Object.entries(faults), c.fault)}
- ${numberField('开始 · 秒', 'benchStart', c.begin, 0, 5)}${numberField(
-      '恢复 · 秒',
+ <section class="panel"><h3>${ui.faultTimeline}</h3><div class="formgrid">
+ ${selectField(ui.targetInstance, 'benchTarget', services, c.target)}
+ ${selectField(ui.event, 'benchFault', Object.entries(faults), c.fault)}
+ ${numberField(ui.startSec, 'benchStart', c.begin, 0, 5)}${numberField(
+      ui.recoverySec,
       'benchEnd',
       c.end,
       1,
       6
     )}</div>
- <div id="extraFaults"></div><button class="secondary" id="addFault">＋ 叠加事件</button>
+ <div id="extraFaults"></div><button class="secondary" id="addFault">${ui.addEvent}</button>
  <div id="faultPlot"></div>
- <div class="notes">6 个模拟秒，每秒顺序执行 6 个请求，共享本轮状态。重复投递会将相邻请求变为相同输入。故障只影响隔离副本。</div>
- <details><summary>模型与限制</summary><p>代码按顺序执行，获取参数、返回值和真实调用顺序。按每秒最多 1,200 个加权到达事件，重放服务等待、网络传输和资源争用。API 固定占用 0.55 ms，服务耗时来自沙盘。资源输入按默认规模计算（API 3 台、SQL 4 台、Redis 1 台）。扩缩容保留单机容量。SQL 按业务键哈希路由。可在结果页选择「画布回放」查看排队和流失。超时或非 2xx / 3xx 计入失败，延迟含失败与超时。月费使用可修改的教学模拟价。模型不执行并发事务，不能用于真实硬件选型。间歇丢包按样本及调用序号确定性选择，丢失写确认会保留已执行的副作用。</p></details>
- ${cache.last ? action('viewLast', '查看上次结果') : ''}</section></div>
- <div class="studiofoot"><span id="benchMsg">操作不会改写项目数据。</span>${action(
-   'openDrills',
-   '故障演练'
- )}${action('benchRun', '执行压测', true)}</div>`
+ <div class="notes">${ui.label6SimulatedSecondsExecuting6Requests}</div>
+ <details><summary>${ui.modelConstraints}</summary><p>${
+      ui.weSampleTheHandlerSequentiallyAnd
+    }</p></details>
+ ${cache.last ? action('viewLast', ui.lastResult) : ''}</section></div>
+ <div class="studiofoot"><span id="benchMsg">${ui.operationWonTOverwriteProjectData}</span>${action(
+      'openDrills',
+      ui.faultDrills
+    )}${action('benchRun', ui.runLoadTest, true)}</div>`
   );
   $('openDrills').onclick = window.economy.drills;
   const scheduled = () =>
@@ -121,11 +123,11 @@ function benchmarkForm() {
     box.className = 'faultWindow formgrid';
     const id = 'extra' + serial++;
     box.innerHTML =
-      selectField('目标实例', id + 'target', services, node) +
-      selectField('附加事件', id + 'kind', Object.entries(faults), fault) +
-      numberField('开始 · 秒', id + 'start', begin, 0, 5) +
-      numberField('恢复 · 秒', id + 'end', end, 1, 6) +
-      '<button type="button" class="red">移除事件</button>';
+      selectField(ui.targetInstance, id + 'target', services, node) +
+      selectField(ui.additionalEvents, id + 'kind', Object.entries(faults), fault) +
+      numberField(ui.startSec, id + 'start', begin, 0, 5) +
+      numberField(ui.recoverySec, id + 'end', end, 1, 6) +
+      `<button type="button" class="red">${ui.removeEvent}</button>`;
     box.querySelector('button').onclick = () => {
       box.remove();
       draw();
@@ -184,10 +186,11 @@ function benchmarkForm() {
       cfg.extra = scheduled();
       const windows = [cfg, ...cfg.extra];
       for (const [idx, win] of windows.entries()) {
-        if (win.begin >= win.end) throw Error('恢复时间必须晚于故障开始');
+        if (win.begin >= win.end) throw Error(ui.recoveryTimeMustBeLaterThan);
         if (win.fault === 'flush' && !['cache', 'redis', 'cdn'].includes(findNode(win.target)?.type))
-          throw Error('清空事件请选择一个缓存实例');
-        if (!win.target && !['duplicate', 'none'].includes(win.fault)) throw Error('请先连接一个服务');
+          throw Error(ui.toClearEventsPleaseSelectA);
+        if (!win.target && !['duplicate', 'none'].includes(win.fault))
+          throw Error(ui.connectAServiceFirst);
         const serviceEffect = (e) => !['none', 'flush', 'duplicate'].includes(e.fault);
         if (
           serviceEffect(win) &&
@@ -198,11 +201,12 @@ function benchmarkForm() {
                 serviceEffect(t) && t.target === win.target && win.begin < t.end && t.begin < win.end
             )
         )
-          throw Error('同一实例的网络故障不能重叠');
+          throw Error(ui.networkFailuresOnTheSameInstance);
       }
-      if (cfg.shape === 'mixed' && cfg.route === cfg.second) throw Error('请选择不同的第二个接口');
+      if (cfg.shape === 'mixed' && cfg.route === cfg.second)
+        throw Error(ui.selectADifferentSecondEndpoint);
 
-      msg.textContent = '正在隔离副本中执行接口并重放流量…';
+      msg.textContent = ui.executingInterfaceInIsolatedReplicaAnd;
       const result = await runBenchmark(cfg);
       cache.config = cfg;
       cache.last = result;
@@ -260,7 +264,7 @@ function benchmarkReport(result) {
     base = cache.base,
     config = result.config;
   const compare = (k, unit = '') =>
-    base ? '基准 ' + nfmt(base[k]) + unit + ' · Δ ' + nfmt(result[k] - base[k]) : '';
+    base ? `${ui.baseline2} ` + nfmt(base[k]) + unit + ' · Δ ' + nfmt(result[k] - base[k]) : '';
   const phases = result.phases;
   const rows = result.pools.map((r) => [
     esc(r.name),
@@ -271,29 +275,35 @@ function benchmarkReport(result) {
     nfmt(r.bytes / 750000),
   ]);
   arenaPage(
-    '压测结果 · ' + (window.economy.scenes[config.scenario]?.[0] || shapes[config.shape]),
+    `${ui.loadTest2} ` + (window.economy.scenes[config.scenario]?.[0] || shapes[config.shape]),
     `<div class="row"><b>${fmt(config.rps)} RPS · ${[config, ...(config.extra || [])]
       .map((t) => faults[t.fault])
-      .join(' + ')} · ${result.samples.length} 个代码样本</b><small>以下为模型估算</small></div>
+      .join(' + ')} · ${result.samples.length} ${ui.codeSamples}</b><small>${
+      ui.belowAreModelEstimates
+    }</small></div>
  <div class="labmetrics">${tileStat(
-   '成功率',
+   ui.success,
    nfmt(result.success) + '%',
    compare('success', '%') ||
      (config.scenario === 'absent'
-       ? '按时返回 404'
+       ? ui.return404OnTime
        : config.exercise != null
-       ? '符合题设且未超时'
-       : '2xx / 3xx 且未超时')
- )}${tileStat('吞吐 · RPS', fmt(result.throughput), compare('throughput') || '成功请求')}${tileStat(
+       ? ui.matchesProblemStatementAndNotTimed
+       : ui.label2Xx3XxAndNotTimedOut)
+ )}${tileStat(
+      ui.throughputRps,
+      fmt(result.throughput),
+      compare('throughput') || ui.successfulRequests
+    )}${tileStat(
       'P95 · ms',
       nfmt(result.p95),
       compare('p95') || 'P50 ' + nfmt(result.p50) + ' · P99 ' + nfmt(result.p99)
     )}${tileStat(
-      '预计月费',
+      ui.estimatedMonthlyCost2,
       window.economy.usd(result.bill.total),
       base?.bill
-        ? '对照差额 ' + window.economy.delta(result.bill.total - base.bill.total)
-        : '按本轮流量外推'
+        ? `${ui.vsBaseline} ` + window.economy.delta(result.bill.total - base.bill.total)
+        : ui.atThisTrafficLevel
     )}</div>
  ${window.economy.summary(result)}
  <div class="phaseBar chartBar">${phases
@@ -307,18 +317,20 @@ function benchmarkReport(result) {
        )}px"></i><strong>${metric(p.p95)} ms</strong><small>${metric(p.success)}%</small></button>`
    )
    .join('')}</div>
- <div class="notes">点击时间段回放。柱高为 P95，底部为成功率。P50 / P99 为 ${metric(
-   result.p50
- )} / ${metric(result.p99)} ms。超时约 ${fmt(phases.reduce((a, p) => a + p.timeOut, 0))} 次。</div>
- ${tableHTML(['资源', '并行槽', '调用/s', '利用率', '平均排队', '流量 Mbps'], rows)}
- <div class="row"><b>逐请求回放</b><span id="frameNo"></span></div>
- <input type="range" min="0" max="35" value="0" id="traceSlider" aria-label="回放请求"><div id="benchTrace"></div>
+ <div class="notes">${ui.clickTimeRangeToReplayBar} ${metric(result.p50)} / ${metric(result.p99)} ${
+      ui.msTimeoutApprox
+    } ${fmt(phases.reduce((a, p) => a + p.timeOut, 0))} ${ui.requests4}</div>
+ ${tableHTML([ui.resources, ui.slots, ui.callsSec, ui.utilization, ui.avgQueue, ui.trafficMbps], rows)}
+ <div class="row"><b>${ui.requestReplay}</b><span id="frameNo"></span></div>
+ <input type="range" min="0" max="35" value="0" id="traceSlider" aria-label="${
+   ui.replayedRequests
+ }"><div id="benchTrace"></div>
  <div class="studiofoot"><span id="baseInfo">${
-   base ? '已与本页固定基准对比' : '可固定结果，修改代码后再比较。'
- }</span>${action('benchBill', '费用明细')}${action('mapReplay', '画布回放')}${action(
+   base ? ui.comparedToFixedBaselineOnThis : ui.pinThisRunToCompareAfter
+ }</span>${action('benchBill', ui.costDetails)}${action('mapReplay', ui.replayOnCanvas)}${action(
       'setBase',
-      '固定基准'
-    )}${action('tune', '调整压测', true)}</div>`
+      ui.pinBaseline
+    )}${action('tune', ui.editTest, true)}</div>`
   );
   function replay(index) {
     const s = result.samples[index];
@@ -329,7 +341,7 @@ function benchmarkReport(result) {
       s.step.phase +
       's · ' +
       s.out.status +
-      (s.out.valid === false ? ' · 不符合题设' : '');
+      (s.out.valid === false ? ` ${ui.doesNotMeetProblemRequirements}` : '');
     $('traceSlider').value = index;
     $('benchTrace').innerHTML =
       '<b>' +
@@ -338,11 +350,11 @@ function benchmarkReport(result) {
       esc(
         s.step.effects
           .map((t) => (result.pools.find((r) => r.id === t.id)?.name || '') + ' ' + faults[t.kind])
-          .join(' + ') || '无故障'
+          .join(' + ') || ui.noFault
       ) +
-      '</b>　<small>样本耗时 ' +
+      `</b>　<small>${ui.sampleLatency} ` +
       metric(s.out.ms) +
-      ' ms · 平均排队 ' +
+      ` ${ui.msAverageQueueTime} ` +
       metric(s.wait / s.count) +
       ' ms</small><pre>' +
       esc(json(s.step.input).slice(0, 700)) +
@@ -350,7 +362,13 @@ function benchmarkReport(result) {
       s.trace
         .map((t) =>
           esc(
-            (t.origin ? '[回源] ' : t.fill ? '[回填] ' : t.negative ? '[负命中] ' : '') +
+            (t.origin
+              ? `${ui.originFetch2} `
+              : t.fill
+              ? `${ui.cacheFill2} `
+              : t.negative
+              ? `${ui.negativeHit} `
+              : '') +
               t.name +
               '.' +
               t.op +
@@ -374,7 +392,7 @@ function benchmarkReport(result) {
     .forEach((b) => (b.onclick = () => replay(+b.dataset.phase * 6)));
   $('benchBill').onclick = () => {
     if (result.revision !== window.belts.revision()) {
-      $('baseInfo').textContent = '设计已变更，请重新压测以更新账单';
+      $('baseInfo').textContent = ui.designChangedPleaseReRunLoad;
       return;
     }
     window.economy.benchmark(result);
@@ -384,39 +402,39 @@ function benchmarkReport(result) {
   $('tune').onclick = benchmarkForm;
   $('setBase').onclick = () => {
     cache.base = result;
-    $('baseInfo').textContent = '已固定本次基准，使用相同流量更容易比较。';
+    $('baseInfo').textContent = ui.baselineFixedForThisRunEasier;
   };
   replay(0);
 }
 $('loadLab').onclick = benchmarkForm;
 
-const quizNames = ['接口与边界', '用户规模', '读写与一致性', '性能目标', '故障策略'];
+const quizNames = [ui.apiScope, ui.scale, ui.dataConsistency, ui.performance, ui.failures];
 const prompts = [
-  /接口|功能|范围|边界|api|支持|输入|输出|返回|需要做/i,
-  /多少|规模|峰值|容量|存储|流量|比例|qps|rps|dau|留存|副本/i,
-  /一致|热点|数据|幂等|重复|修改|过期|时序|读写|冲突|版本/i,
-  /性能|延迟|可用性|目标|sla|slo|p95|p99|响应时间/i,
-  /离线|失败|故障|丢失|降级|断开|恢复|容灾|隔离|超时|分区|宕机|容错/i,
+  /接口|功能|范围|边界|api|支持|输入|输出|返回|需要做|scope|requirement|feature|boundar|endpoint|input|output|contract|インターフェース|エンドポイント|機能|要件|範囲|入力|出力/i,
+  /多少|规模|峰值|容量|存储|流量|比例|qps|rps|dau|留存|副本|how many|scale|traffic|volume|storage|peak|capacity|ratio|retention|replicas?|何件|規模|容量|保存期間|レプリカ|ユーザー数|トラフィック|ピーク/i,
+  /一致|热点|数据|幂等|重复|修改|过期|时序|读写|冲突|版本|consisten|hot.?key|data|idempoten|duplicate|stale|version|一貫性|データ|冪等|重複|整合性|読み書き|更新/i,
+  /性能|延迟|可用性|目标|sla|slo|p95|p99|响应时间|latency|availability|response time|performance|target|遅延|可用性|目標|応答/i,
+  /离线|失败|故障|丢失|降级|断开|恢复|容灾|隔离|超时|分区|宕机|容错|failure|outage|offline|down|recover|loss|timeout|partition|fault|unavailable|障害|停止|復旧|分断|タイムアウト/i,
 ];
 function answersFor(ex) {
   const [daily, ratio, peak, bytes, years, copies] = ex.scale;
   return [
     ex.contract,
-    '每天写入 ' +
+    `${ui.dailyWrites} ` +
       fmt(daily) +
-      ' 条，读写比 ' +
+      ` ${ui.readsPerWrite} ` +
       ratio +
-      '∶1，峰值为平均负载的 ' +
+      `${ui.label1PeakMultiplier} ` +
       peak +
-      ' 倍。每条 ' +
+      ` ${ui.recordSize} ` +
       fmt(bytes) +
-      ' B，保留 ' +
+      ` ${ui.bRetention} ` +
       years +
-      ' 年，合计 ' +
+      ` ${ui.years} ` +
       copies +
-      ' 份副本。',
+      ` ${ui.replicas}`,
     ex.data,
-    '目标峰值下成功率至少 99%，P95 不超过 ' + ex.target + ' ms。按主要正常请求路径评估。',
+    `${ui.atPeakTargetAtLeast99} ` + ex.target + ` ${ui.msOnThePrimaryRequestPath}`,
     ex.failure,
   ];
 }
@@ -441,10 +459,10 @@ function expired(a) {
   return a.deadline && Date.now() >= a.deadline;
 }
 function timerText(a) {
-  if (a.report) return '查看复盘';
-  if (!a.deadline) return '自由练习';
+  if (a.report) return ui.review;
+  if (!a.deadline) return ui.freePractice;
   const left = Math.max(0, Math.ceil((a.deadline - Date.now()) / 1000));
-  return left ? pad(Math.floor(left / 60)) + ':' + pad(left % 60) : '已到时';
+  return left ? pad(Math.floor(left / 60)) + ':' + pad(left % 60) : ui.timeUp;
 }
 let submitting = false;
 function practiceClock() {
@@ -458,13 +476,13 @@ function reviewPanel(stats) {
   if (!stats.covered) return '';
   const a = stats.priority;
   return (
-    '<section class="panel"><div class="row"><b>复习进度 · ' +
+    `<section class="panel"><div class="row"><b>${ui.reviewProgress} ` +
     stats.covered +
     ' / ' +
     exercises.length +
-    ' 题</b><small>' +
+    ` ${ui.questions}</b><small>` +
     stats.count +
-    ' 次独立交卷</small></div><p>每道题按最近一次自主作答统计，不计参考副本。</p>' +
+    ` ${ui.independentSubmissions}</small></div><p>${ui.statsPerQuestionBasedOnLast}</p>` +
     '<div class="formgrid trio">' +
     stats.areas
       .map(
@@ -482,10 +500,14 @@ function reviewPanel(stats) {
     '<button class="past" data-past="' +
     a.project +
     '">' +
-    (a.report.critical ? '优先修复关键错误' : a.report.score === 100 ? '回顾设计' : '建议复习') +
+    (a.report.critical
+      ? ui.prioritizeFixingCriticalErrors
+      : a.report.score === 100
+      ? ui.reviewDesign
+      : ui.suggestedReview) +
     ' · ' +
     exercises[a.id].title +
-    '<span>查看复盘 ›</span></button></section>'
+    `<span>${ui.review2}</span></button></section>`
   );
 }
 function gallery() {
@@ -494,11 +516,10 @@ function gallery() {
     .slice()
     .reverse();
   arenaPage(
-    '模拟面试',
-    `<div class="row"><div><h2>选择一道系统设计题</h2><small>需求澄清、容量估算、代码验证、故障追问和复盘</small></div>${action(
-      'randomQuiz',
-      '随机抽题'
-    )}</div>
+    ui.interviews,
+    `<div class="row"><div><h2>${ui.selectASystemDesignProblem}</h2><small>${
+      ui.requirementClarificationCapacityEstimationCodeValidation
+    }</small></div>${action('randomQuiz', ui.randomQuestion)}</div>
  <div class="quizGrid">${exercises
    .map(
      (e, i) =>
@@ -507,11 +528,11 @@ function gallery() {
        }</small></div><strong>${e.title}</strong><span>${e.brief}</span></button>`
    )
    .join('')}</div>
- <div class="notes">本地规则面试官按题目上下文回答。练习可随时看参考实现，限时模式仅在交卷后显示。成绩用于自评。</div>
+ <div class="notes">${ui.theInterviewerUsesLocalRulesTo}</div>
  ${reviewPanel(reviewStats(recent.map((p) => localProjectData('attempt-' + p.id, null))))}
  ${
    recent.length
-     ? '<h3>最近的练习与成绩</h3>' +
+     ? `<h3>${ui.recentPracticeAndScores}</h3>` +
        recent
          .slice(0, 8)
          .map((p) => {
@@ -520,19 +541,19 @@ function gallery() {
              '<button class="past" data-past="' +
              p.id +
              '">' +
-             esc(p.title) +
+             esc(projectTitle(p)) +
              '<span>' +
-             esc(a?.report ? a.report.score + ' 分 · 复盘' : a ? timerText(a) : '打开') +
+             esc(a?.report ? a.report.score + ` ${ui.minPostMortem}` : a ? timerText(a) : ui.open2) +
              ' ›</span></button>'
            );
          })
          .join('')
      : ''
  }
- <div class="studiofoot"><span>每次开题使用独立项目，原沙盘数据会保留。</span>${action(
-   'returnMap',
-   '回到画布'
- )}</div>`
+ <div class="studiofoot"><span>${ui.newProjectPerSessionOriginalSandbox}</span>${action(
+      'returnMap',
+      ui.backToCanvas3
+    )}</div>`
   );
   $('returnMap').onclick = closeDialog;
   $('randomQuiz').onclick = () => startDialog(Math.floor(Math.random() * exercises.length));
@@ -554,36 +575,36 @@ function startDialog(id) {
     e.title,
     `<div class="briefing"><img src="${sprite(e.art)}"><div><small>${
       e.tier
-    } · SYSTEM DESIGN</small><h2>${
-      e.brief
-    }</h2><p>面试官先给出业务背景，其他条件需要你提问。我们预建了接口签名和初始连线，接口逻辑由你实现。</p></div></div>
+    } · SYSTEM DESIGN</small><h2>${e.brief}</h2><p>${
+      ui.theInterviewerExplainsTheBusinessProblem
+    }</p></div></div>
  <div class="formgrid">${selectField(
-   '练习时长',
+   ui.practiceDuration,
    'examLength',
    [
-     [0, '自由练习 · 允许查看示例'],
-     [15, '15 分钟 · 冲刺'],
-     [30, '30 分钟 · 训练'],
-     [45, '45 分钟 · 模拟面试'],
-     [60, '60 分钟 · 深入设计'],
+     [0, ui.freePracticeExamplesAvailable],
+     [15, ui.label15MinSprint],
+     [30, ui.label30MinTraining],
+     [45, ui.label45MinMockInterview],
+     [60, ui.label60MinDeepDesign],
    ],
    0
  )}
  ${selectField(
-   '岗位方向 · 影响设计追问',
+   ui.roleSetsTheFollowUp,
    'examLevel',
    [
-     ['基础', '初级 · API 与模型'],
-     ['进阶', '高级 · 容量与可靠性'],
-     ['架构', 'Staff · 演进与成本'],
+     ['junior', ui.juniorApisModels],
+     ['senior', ui.seniorCapacityAndReliability],
+     ['staff', ui.staffEvolutionCost],
    ],
-   '进阶'
+   'senior'
  )}</div>
- <p>限时模式按实际时间计时，关闭页面或切换项目不会暂停。时间到后以已保存版本交卷，离开项目时将在下次打开时结算。提交前请保存接口。所有检查均在本机完成。</p>
- <div class="studiofoot"><span>本地自测，不具有防作弊能力。</span>${action(
-   'goGallery',
-   '返回题库'
- )}${action('beginQuiz', '开始面试', true)}</div>`
+ <p>${ui.theTimerKeepsRunningIfYou}</p>
+ <div class="studiofoot"><span>${ui.localSelfTestNoAntiCheat}</span>${action(
+      'goGallery',
+      ui.allQuestions
+    )}${action('beginQuiz', ui.startInterview, true)}</div>`
   );
   $('goGallery').onclick = gallery;
   $('beginQuiz').onclick = () => {
@@ -592,15 +613,12 @@ function startDialog(id) {
     const time = Date.now(),
       p = {
         id: 'exam' + time,
-        title:
-          e.title +
-          ' · ' +
-          (minutes ? minutes + ' 分钟' : '练习') +
-          ' #' +
-          (projectRegistry.filter((t) => t.exercise === id).length + 1),
+        minutes,
+        sequence: projectRegistry.filter((t) => t.exercise === id).length + 1,
         domain: e.domain,
         exercise: id,
       };
+    p.title = projectTitle(p);
     const g = newPrototype(e.domain);
     g.nodes = g.nodes.slice(0, 2);
     g.edges = [[0, 1]];
@@ -625,7 +643,7 @@ function startDialog(id) {
       api: 1,
       input: json(req),
       sample: json(req),
-      source: '// 实现接口后再提交\nreturn reply(501, "TODO");',
+      source: `// Implement the handler before submitting.\nreturn reply(501, "TODO");`,
       variants: { python: 'return reply(501, "TODO")', java: 'return reply(501, "TODO");' },
     }));
     const a = {
@@ -663,14 +681,14 @@ function showExam(tab = 'ask') {
     keepAttempt();
   }
   const sections = [
-    ['ask', '需求澄清'],
-    ['size', '容量估算'],
-    ['build', '架构与验证'],
-    ['talk', '设计追问'],
-    ['report', a.report ? '成绩复盘' : '交卷'],
+    ['ask', ui.clarify],
+    ['size', ui.capacity2],
+    ['build', ui.buildTest],
+    ['talk', ui.tradeOffs2],
+    ['report', a.report ? ui.review3 : ui.submit],
   ];
   arenaPage(
-    '模拟面试 · ' + e.title,
+    `${ui.mockInterview} ` + e.title,
     `<div class="examNav"><div class="tabs">${sections
       .map(
         ([k, t]) =>
@@ -678,8 +696,8 @@ function showExam(tab = 'ask') {
       )
       .join('')}</div><b id="examClock">${timerText(a)}</b></div>
  <div id="quizContent"></div><div class="studiofoot"><span id="examStatus">${
-   a.report ? '原始成绩已封存，可继续修改项目练习。' : a.level + ' · 自动保存笔记和估算'
- }</span>${action('allTopics', '题库')}${action('mapExit', '回到画布')}${
+   a.report ? ui.yourOriginalScoreIsSavedKeep : roleLabel(a.level) + ` ${ui.autoSaveNotesAndEstimates}`
+ }</span>${action('allTopics', ui.questionBank)}${action('mapExit', ui.backToCanvas3)}${
       tab !== 'report'
         ? action('nextTab', sections[sections.findIndex(([k]) => k === tab) + 1][1] + ' ›', true)
         : ''
@@ -693,17 +711,19 @@ function showExam(tab = 'ask') {
   const pane = $('quizContent');
   if (tab === 'ask') {
     const answers = answersFor(e);
-    pane.innerHTML = `<div class="benchLayout"><section><div class="question"><small>面试官 · 本地规则</small><h3>${
-      e.brief
-    }</h3></div>
+    pane.innerHTML = `<div class="benchLayout"><section><div class="question"><small>${
+      ui.interviewerLocalRules
+    }</small><h3>${e.brief}</h3></div>
     <div id="conversation"></div>
-    <form id="askForm"><input id="askInput" placeholder="例如，每天有多少写入？" maxlength="180" required><button class="secondary">提问</button></form>
-    <div class="notes">可以用自己的话提问，也可以点选右侧主题。未匹配的提问不扣分。</div></section>
-    <section class="panel"><h3>需求清单 · ${a.asked.length} / 5</h3>${quizNames
+    <form id="askForm"><input id="askInput" placeholder="${
+      ui.howManyWritesPerDay
+    }" maxlength="180" required><button class="secondary">${ui.ask2}</button></form>
+    <div class="notes">${ui.youCanAskInYourOwn}</div></section>
+    <section class="panel"><h3>${ui.requirementList} ${a.asked.length} / 5</h3>${quizNames
       .map(
         (name, i) =>
           `<button data-topic="${i}" class="past">${name}<span>${
-            a.asked.includes(i) ? '✓' : '询问 ›'
+            a.asked.includes(i) ? '✓' : ui.ask
           }</span></button>${a.asked.includes(i) || a.report ? '<p>' + esc(answers[i]) + '</p>' : ''}`
       )
       .join('')}</section></div>`;
@@ -714,7 +734,7 @@ function showExam(tab = 'ask') {
           '<div><b>' +
           esc(q) +
           '</b><p>' +
-          esc(answers[k] || '请换个问法，或从需求清单中选择一个范围。') +
+          esc(answers[k] || ui.pleaseRephraseOrSelectAScope) +
           '</p></div>'
       )
       .join('');
@@ -740,32 +760,32 @@ function showExam(tab = 'ask') {
       .querySelectorAll('[data-topic]')
       .forEach((b) => (b.onclick = () => ask(quizNames[+b.dataset.topic], +b.dataset.topic)));
   } else if (tab === 'size') {
-    pane.innerHTML = `<h3>容量笔记</h3><p>${
-      a.asked.includes(1) || a.report ? answersFor(e)[1] : '先询问「用户规模」获取估算参数。'
+    pane.innerHTML = `<h3>${ui.capacityNotes}</h3><p>${
+      a.asked.includes(1) || a.report ? answersFor(e)[1] : ui.firstAskAboutUserScaleTo
     }</p>
-    <div class="formgrid trio">${['平均写 QPS', '峰值总 QPS', '副本总容量 · TB']
+    <div class="formgrid trio">${[ui.averageWriteQps, ui.peakTotalQps, ui.replicaTotalCapacityTb]
       .map(
         (name, i) =>
           `<label>${name}<input id="formula${i}" maxlength="200" value="${esc(
             a.estimates[i]
-          )}" placeholder="输入数字或公式"><output id="out${i}"></output></label>`
+          )}" placeholder="${ui.enterANumberOrFormula}"><output id="out${i}"></output></label>`
       )
       .join('')}</div>
-    <p>一年按 365 天，1 TB = 10¹² B。总峰值包含读取和写入。计算器支持 +、-、*、/、** 和括号，误差在 10% 内可得分。</p>
+    <p>${ui.assume365DaysYearAnd1}</p>
     ${
       !a.deadline || a.report
-        ? '<details><summary>提示 · 展开估算思路</summary><p>平均写 = 日写入 ÷ 86400。总峰值 = 平均写 × (1 + 读写比) × 峰值倍数。容量 = 日写入 × 365 × 年数 × 单条字节数 × 副本数 ÷ 10¹²。</p></details>'
+        ? `<details><summary>${ui.hintExpandEstimationLogic}</summary><p>${ui.avgWriteDailyWrites86400Peak}</p></details>`
         : ''
     }
-    <h3>资源预算</h3><div class="formgrid trio">${[
-      'API 并行槽 · 3 台基准',
-      'SQL 连接池 · 4 台基准',
-      '带宽 Mbps',
-      'Redis 并行槽',
+    <h3>${ui.resourceBudget}</h3><div class="formgrid trio">${[
+      ui.apiSlots3Servers,
+      ui.sqlPool4Servers,
+      ui.bandwidthMbps2,
+      ui.redisSlots,
     ]
       .map((n, i) => numberField(n, 'res' + i, a.resources[i] ?? 24, 1, [512, 2048, 100000, 1024][i]))
       .join('')}</div>
-    <div class="notes">练习压测沿用此处的峰值与资源配置。交卷按题设峰值核验，避免用较低的流量掩盖瓶颈。</div>`;
+    <div class="notes">${ui.loadTestExercisesUseThePeak}</div>`;
     a.estimates.forEach((v, i) => {
       const input = $('formula' + i),
         out = $('out' + i);
@@ -775,7 +795,7 @@ function showExam(tab = 'ask') {
         try {
           out.textContent = '= ' + nfmt(calcEstimate(input.value));
         } catch (err) {
-          out.textContent = input.value ? err.message : '待估算';
+          out.textContent = input.value ? err.message : ui.noEstimate;
         }
       };
       input.oninput();
@@ -791,23 +811,23 @@ function showExam(tab = 'ask') {
     }
   } else if (tab === 'build') {
     pane.innerHTML = `<p>${
-      a.asked.includes(0) || a.report ? e.contract : '先询问接口与边界，或根据下列接口自行设计。'
+      a.asked.includes(0) || a.report ? e.contract : ui.firstAskAboutEndpointsAndBoundaries
     }</p>
    ${graph.routes
      .map(
        (r) =>
          `<button class="past" data-editroute="${r.id}">${esc(r.method + ' ' + r.path)} <span>${
            langNames[r.language || 'js']
-         } · 编辑 ›</span></button>`
+         } ${ui.edit}</span></button>`
      )
      .join('')}
-   <div class="actionsLine">${action('goLoad', '按估算压测')}${
-      !a.deadline || a.report ? action('previewPeak', '预演交卷峰值') : ''
-    }${action('runPublic', '运行样例', true)}${
-      !a.deadline || a.report ? action('exampleImpl', '参考实现') : ''
+   <div class="actionsLine">${action('goLoad', ui.testMyEstimate)}${
+      !a.deadline || a.report ? action('previewPeak', ui.previewPeakTest) : ''
+    }${action('runPublic', ui.runSamples, true)}${
+      !a.deadline || a.report ? action('exampleImpl', ui.referenceSolution) : ''
     }</div>
    <div id="publicResults"></div>
-   <p>在画布上可以调整连线、添加实例、选择语言和查看日志。评分按约定的方法和路径匹配。样例执行与交卷使用全新的服务副本。</p>`;
+   <p>${ui.onTheCanvasYouCanAdjust}</p>`;
     pane.querySelectorAll('[data-editroute]').forEach(
       (b) =>
         (b.onclick = () => {
@@ -830,10 +850,10 @@ function showExam(tab = 'ask') {
     if ($('previewPeak'))
       $('previewPeak').onclick = async () => {
         const out = $('publicResults');
-        out.textContent = '按交卷条件执行压测…';
+        out.textContent = ui.runLoadTestBasedOnSubmission;
         try {
           const { result } = await peakCheck(a);
-          if (!result) throw Error('找不到题目约定的主接口');
+          if (!result) throw Error(ui.mainEndpointNotFoundAsSpecified);
           if (out.isConnected && $('modal').open) benchmarkReport(result);
         } catch (err) {
           out.textContent = err.message;
@@ -841,7 +861,7 @@ function showExam(tab = 'ask') {
       };
     $('runPublic').onclick = async () => {
       const out = $('publicResults');
-      out.textContent = '运行中…';
+      out.textContent = ui.running;
       try {
         const rows = await checkExam(a, true);
         out.innerHTML = caseList(rows);
@@ -854,31 +874,31 @@ function showExam(tab = 'ask') {
     if ($('exampleImpl'))
       $('exampleImpl').onclick = () => {
         $('publicResults').innerHTML =
-          '<p>参考代码使用 JavaScript，演示顺序执行时的行为。请对照并发、故障和补偿风险继续改进。</p>' +
+          `<p>${ui.referenceCodeUsesJavascriptToDemonstrate}</p>` +
           solutions[a.id]
             .map(
               (src, i) =>
                 '<b>' + esc(e.routes[i].slice(0, 2).join(' ')) + '</b><pre>' + esc(src) + '</pre>'
             )
             .join('') +
-          action('applyExample', '将参考实现写入新练习副本');
+          action('applyExample', ui.trySolutionInANewCopy);
         $('applyExample').onclick = () => forkExample(a);
       };
   } else if (tab === 'talk') {
     const prompt =
-      a.level === '基础'
-        ? '描述 API 字段、错误码和索引。'
-        : a.level === '进阶'
-        ? '说明关键故障路径与恢复策略。'
-        : '说明迁移、跨地域成本与回滚策略。';
-    pane.innerHTML = `<h3>需求变更</h3><p>${e.change}</p><div class="question">${
+      roleId(a.level) === 'junior'
+        ? ui.describeApiFieldsErrorCodesAnd
+        : roleId(a.level) === 'senior'
+        ? ui.explainCriticalFailurePathsAndRecovery
+        : ui.explainMigrationCrossRegionCostsAnd;
+    pane.innerHTML = `<h3>${ui.requirementChange}</h3><p>${e.change}</p><div class="question">${
       a.feedback
-        ? '样例「' + esc(a.feedback) + '」尚未通过，请解释失败原因。'
+        ? ui.sample3 + esc(a.feedback) + ui.failedExplainWhy
         : graph.nodes.length < 3
-        ? '目前没有下游服务，如何跨请求保存状态？'
+        ? ui.thereAreNoDownstreamServicesCurrently
         : prompt
     }</div>
-    <textarea id="reasoning" placeholder="记录假设、备选方案、取舍和验证计划。回答供复盘和人工评价，不按字数计分。">${esc(
+    <textarea id="reasoning" placeholder="${ui.recordAssumptionsAlternativesTradeOffsAnd}">${esc(
       a.notes
     )}</textarea>
     <h3>${e.trade[0]}</h3>${e.trade[1]
@@ -906,15 +926,17 @@ function showExam(tab = 'ask') {
     );
   } else if (a.report) drawGrade(a, pane);
   else {
-    pane.innerHTML = `<h2>提交当前保存的设计</h2><p>将在独立副本中运行额外检查、故障恢复和峰值压测。关键不变量失败时总分最高为 59 分。主观设计说明保留给自己或面试官审阅。</p>
-  <div class="labmetrics">${tileStat('已确认需求', a.asked.length + '/5')}${tileStat(
-      '已填估算',
+    pane.innerHTML = `<h2>${ui.submitCurrentSavedDesign}</h2><p>${
+      ui.additionalChecksFailureRecoveryAndPeak
+    }</p>
+  <div class="labmetrics">${tileStat(ui.confirmedRequirements, a.asked.length + '/5')}${tileStat(
+      ui.estimatesEntered,
       a.estimates.filter((v) => v.trim()).length + '/3'
-    )}${tileStat('接口数量', graph.routes.length)}${tileStat(
-      '权衡题',
-      a.answer == null ? '未答' : '已答'
+    )}${tileStat(ui.numberOfEndpoints, graph.routes.length)}${tileStat(
+      ui.tradeOffQuestion,
+      a.answer == null ? ui.unanswered : ui.answered
     )}</div>
-  <div class="actionsLine">${action('finishExam', '确认交卷并评分', true)}</div>`;
+  <div class="actionsLine">${action('finishExam', ui.submitForGrading, true)}</div>`;
     $('finishExam').onclick = () => submitExam(false);
   }
   if (locked && tab !== 'report')
@@ -926,15 +948,16 @@ function forkExample(a, improve = false) {
   const e = exercises[a.id],
     p = {
       id: 'example' + Date.now(),
-      title: e.title + (improve ? ' · 改进版' : ' · 参考副本'),
+      improve,
       exercise: a.id,
       domain: e.domain,
     };
+  p.title = projectTitle(p);
   const g = structuredClone(graph);
   if (!improve)
     for (const [i, [method, path, input]] of e.routes.entries()) {
       const route = g.routes.find((t) => t.method === method && t.path === path);
-      if (!route) return toast('请先还原约定的接口');
+      if (!route) return toast(ui.pleaseRestoreTheAgreedEndpoints);
       Object.assign(route, {
         language: 'js',
         source: solutions[a.id][i],
@@ -1016,10 +1039,10 @@ function caseList(results) {
         '<details class="verdict"><summary><strong class="' +
         (t.ok ? 'green' : 'red') +
         '">' +
-        (t.ok ? '通过' : '失败') +
+        (t.ok ? ui.pass : ui.error) +
         '</strong>　' +
         esc(t.name) +
-        (t.critical ? ' · 关键' : '') +
+        (t.critical ? ` ${ui.critical}` : '') +
         '　' +
         esc(t.path) +
         '</summary><pre>' +
@@ -1088,7 +1111,7 @@ async function submitExam(auto) {
   if (auto) showExam('report');
   const status = $('examStatus');
   document.querySelectorAll('.arena button').forEach((b) => (b.disabled = true));
-  status.textContent = '正在执行额外用例与峰值压测…';
+  status.textContent = ui.runningAdditionalTestCasesAndPeak;
   try {
     const results = await checkExam(a, false);
     const { summary } = await peakCheck(a);
@@ -1115,7 +1138,7 @@ async function submitExam(auto) {
     writeLocal('attempt-' + a.project, a);
     if (status.isConnected)
       document.querySelectorAll('.arena button').forEach((b) => (b.disabled = false));
-    status.textContent = '评分中断，可重试 · ' + err.message;
+    status.textContent = `${ui.gradingInterruptedCanRetry} ` + err.message;
     if (!$('modal').open) toast(status.textContent, true);
   } finally {
     submitting = false;
@@ -1127,19 +1150,21 @@ function drawGrade(a, pane) {
     e = exercises[a.id];
   pane.innerHTML = `<div class="grade"><strong>${g.score}<small> / 100</small></strong><section><h2>${
     g.critical
-      ? '关键正确性检查失败'
+      ? ui.criticalCorrectnessCheckFailed
       : !m || m.success < 99 || m.p95 > e.target
-      ? '峰值性能未达标'
+      ? ui.peakPerformanceNotMet
       : g.results.some((t) => !t.ok)
-      ? '仍有功能或故障用例失败'
+      ? ui.someFunctionalOrFailureCasesStill
       : g.score >= 85
-      ? '通过本轮目标'
-      : '建议继续练习'
+      ? ui.targetMet
+      : ui.keepPracticing
   }</h2>
- <p>${g.results.filter((r) => r.ok).length} / ${g.results.length} 项检查通过 · ${
-    a.usedExample ? '参考副本' : a.deadline ? '限时练习' : '自由练习'
-  } · ${g.critical ? '原始分 ' + g.raw + '，关键错误封顶 59 分' : '本地规则评分'}</p></section></div>
- <div class="benchLayout"><section>${g.points
+ <p>${g.results.filter((r) => r.ok).length} / ${g.results.length} ${ui.checksPassed} ${
+    a.usedExample ? ui.referenceCopy2 : a.deadline ? ui.timedPractice : ui.freePractice
+  } · ${
+    g.critical ? `${ui.rawScore} ` + g.raw + ui.criticalErrorsCappedAt59Points : ui.localRuleScore
+  }</p></section></div>
+ <div class="benchLayout"><section>${localizedPoints(a)
    .map(
      ([label, pts, max, hint]) =>
        '<div class="row"><b>' +
@@ -1153,56 +1178,60 @@ function drawGrade(a, pane) {
        (pts < max ? '<small>' + hint + '</small>' : '')
    )
    .join('')}</section>
- <section class="panel"><h3>峰值回放</h3><p>${
-   m
-     ? fmt(m.rps) +
-       ' RPS · 成功率 ' +
-       metric(m.success) +
-       '%<br>P95 ' +
-       metric(m.p95) +
-       ' ms · 目标 ' +
-       e.target +
-       ' ms<br>最忙资源 ' +
-       esc(m.bottleneck) +
-       ' · ' +
-       (m.monthly == null ? metric(m.units) + ' 单位' : window.economy.usd(m.monthly) + '/月')
-     : '未找到主要接口'
- }</p>
- <small>按主接口成功路径评估，延迟含超时。错误状态或返回值不符会降低成功率。</small><h3>容量参考</h3>${g.expected
-   .map(
-     (v, i) =>
-       '<p class="estimateLine">' +
-       ['平均写 QPS', '峰值总 QPS', '副本总 TB'][i] +
-       '　' +
-       nfmt(v) +
-       ' <span class="' +
-       (g.estimates[i] ? 'green' : 'red') +
-       '">' +
-       (g.estimates[i] ? '✓' : '×') +
-       '</span></p>'
-   )
-   .join('')}
- <p>权衡题建议　${e.trade[1][e.trade[2]]}。<br>${e.trade[3]}</p></section></div>
+ <section class="panel"><h3>${ui.peakReplay}</h3><p>${
+    m
+      ? fmt(m.rps) +
+        ` ${ui.rpsSuccessRate} ` +
+        metric(m.success) +
+        '%<br>P95 ' +
+        metric(m.p95) +
+        ` ${ui.msTarget} ` +
+        e.target +
+        ` ms<br>${ui.busiestResource} ` +
+        esc(m.bottleneck) +
+        ' · ' +
+        (m.monthly == null ? metric(m.units) + ` ${ui.unit}` : window.economy.usd(m.monthly) + ui.mo)
+      : ui.mainEndpointNotFound
+  }</p>
+ <small>${ui.evaluatedBasedOnTheMainEndpoint}</small><h3>${ui.capacityReference}</h3>${g.expected
+    .map(
+      (v, i) =>
+        '<p class="estimateLine">' +
+        [ui.averageWriteQps, ui.peakTotalQps, ui.totalReplicaTb][i] +
+        '　' +
+        nfmt(v) +
+        ' <span class="' +
+        (g.estimates[i] ? 'green' : 'red') +
+        '">' +
+        (g.estimates[i] ? '✓' : '×') +
+        '</span></p>'
+    )
+    .join('')}
+ <p>${ui.tradeOffSuggestion}　${e.trade[1][e.trade[2]]}<br>${e.trade[3]}</p></section></div>
  ${
    a.previous != null
-     ? '<p>对比上次 ' + a.previous + ' 分，本次变化 ' + (g.score - a.previous) + ' 分。</p>'
+     ? `<p>${ui.previousScore} ` +
+       a.previous +
+       ` ${ui.ptsChange} ` +
+       (g.score - a.previous) +
+       ` ${ui.pts2}</p>`
      : ''
  }
- <h3>检查详情与反例</h3>${caseList(g.results)}
- <details><summary>交卷代码与设计说明</summary><pre>${esc(a.notes || '未填写')}\n${esc(
-    g.topology
-  )}\n${esc(
+ <h3>${ui.checkDetailsAndCounterexamples}</h3>${caseList(g.results)}
+ <details><summary>${ui.submitCodeAndDesignExplanation}</summary><pre>${esc(
+    a.notes || ui.notFilled
+  )}\n${esc(g.topology)}\n${esc(
     g.design.map((t) => t.name + ' · ' + langNames[t.language] + '\n' + t.source).join('\n\n')
   )}</pre></details>
- <p>使用固定场景和顺序请求检查，不能证明所有并发执行都正确。沟通与开放式回答需人工复核。</p>
- <div class="actionsLine">${action('downloadGrade', '导出复盘 JSON')}${action(
+ <p>${ui.usingFixedScenariosAndSequentialRequests}</p>
+ <div class="actionsLine">${action('downloadGrade', ui.exportReviewJson)}${action(
     'caseReplay',
-    '转成场景测试'
-  )}${action('retryQuiz', '重新开题')}${action('improve', '用当前设计再练', true)}</div>`;
+    ui.copyToTests
+  )}${action('retryQuiz', ui.tryAgain)}${action('improve', ui.practiceThisDesign, true)}</div>`;
   $('caseReplay').onclick = () => {
     $('tests').click();
     $('caseCode').value = json(reviewCases(a));
-    $('testStatus').textContent = '已装入本轮用例。保存步骤会替换项目原有测试。';
+    $('testStatus').textContent = ui.currentTestCasesLoadedForThis;
   };
   $('improve').onclick = () => forkExample(a, true);
   $('retryQuiz').onclick = () => startDialog(a.id);
@@ -1220,14 +1249,22 @@ let trainingActions = [];
 function learnLab() {
   if (!proto) switchApp(true);
   arenaPage(
-    '原理实验 · 三副本 KV',
+    ui.replicaLabThreeNodeKvStore,
     `
- <div class="row"><div><h2>一次成功写入，为什么还会读到旧值？</h2><small>操作同一个键 x，观察副本传播、确认票数和真实时间顺序。</small></div></div>
- <div class="actionsLine"><button class="secondary" id="demoStale">演示旧读</button><button class="secondary" id="demoSafe">多数派读取</button><button class="secondary" id="demoRecovery">恢复与读修复</button><button class="secondary" id="demoCrash">单副本丢失</button></div>
+ <div class="row"><div><h2>${ui.afterASuccessfulWriteWhyIs}</h2><small>${
+      ui.operateOnTheSameKeyX
+    }</small></div></div>
+ <div class="actionsLine"><button class="secondary" id="demoStale">${
+   ui.staleRead
+ }</button><button class="secondary" id="demoSafe">${
+      ui.majorityRead
+    }</button><button class="secondary" id="demoRecovery">${
+      ui.recoveryReadRepair
+    }</button><button class="secondary" id="demoCrash">${ui.diskLoss}</button></div>
  <div class="replicaGrid" id="replicaGrid"></div>
  <div class="benchLayout"><section>
  <div class="formgrid trio">${selectField(
-   '协调节点',
+   ui.coordinatorNode,
    'coordinator',
    [
      [0, 'A'],
@@ -1235,35 +1272,38 @@ function learnLab() {
      [2, 'C'],
    ],
    0
- )}${selectField('写确认 W', 'writeVotes', [1, 2, 3], 2)}${selectField(
-      '读确认 R',
+ )}${selectField(ui.writeAckW, 'writeVotes', [1, 2, 3], 2)}${selectField(
+      ui.readAckR,
       'readVotes',
       [1, 2, 3],
       1
     )}</div>
- <div class="actionsLine"><input id="kvValue" maxlength="30" value="v1" aria-label="写入值">${action(
-   'kvWrite',
-   '写入',
-   true
- )}${action('kvRead', '读取')}</div>
- <div class="actionsLine"><label class="toggle"><input id="repair" type="checkbox">读修复</label><label class="toggle"><input id="concurrent" type="checkbox">发起后暂停</label>${action(
-   'addTick',
-   '+5 ms'
- )}${action('finishTick', '+30 ms')}</div>
+ <div class="actionsLine"><input id="kvValue" maxlength="30" value="v1" aria-label="${
+   ui.writeValue
+ }">${action('kvWrite', ui.writes, true)}${action('kvRead', ui.read5)}</div>
+ <div class="actionsLine"><label class="toggle"><input id="repair" type="checkbox">${
+   ui.readRepair
+ }</label><label class="toggle"><input id="concurrent" type="checkbox">${
+      ui.pauseAfterStart
+    }</label>${action('addTick', '+5 ms')}${action('finishTick', '+30 ms')}</div>
  <div id="kvVerdict" class="question"></div><div class="notes" id="quorumNote"></div>
  </section><section class="panel">
- <div class="row"><b>消息时间线</b><small id="frameLabel"></small></div><input id="frameRange" type="range" min="0" aria-label="时间线位置"><div id="frameLog"></div>
- <div class="actionsLine">${action('prevFrame', '上一步')}${action('nextFrame', '下一步')}${action(
+ <div class="row"><b>${
+   ui.messageTimeline
+ }</b><small id="frameLabel"></small></div><input id="frameRange" type="range" min="0" aria-label="${
+      ui.timelinePosition
+    }"><div id="frameLog"></div>
+ <div class="actionsLine">${action('prevFrame', ui.back)}${action('nextFrame', ui.next)}${action(
       'lastFrame',
-      '回到最新'
+      ui.latest
     )}</div></section></div>
  <div id="kvHistory"></div>
- <details><summary>如何解读结果</summary><p>协调节点分别在 1 / 4 / 9 ms 后访问本机和另外两台副本，回包耗时相同。写按发起顺序分配全局版本，读返回最先响应的 R 票中的最高版本。超时为 24 ms，已写入的值仍可能可见。隔离节点可自读自写。开启发起后暂停，可交错多个请求再推进时间。</p>
- <p>检查器对最多 12 次单键操作枚举符合实时先后关系的合法顺序。写超时视为结果不确定。找到可行顺序只说明本次历史成立。这里未实现 Raft、时钟漂移或完整的多键事务。「生成 KV 项目」沿用 W、R 和读修复设置，生成基于三个 Redis 实例的顺序调用代码与回归测试，不复制实验事件。</p></details>
- <div class="studiofoot"><span id="labNotice">拖动滑块复盘。新操作追加到最新时刻。</span>${action(
-   'undoKV',
-   '撤销操作'
- )}${action('resetKV', '重置实验')}${action('generateKV', '生成 KV 项目', true)}</div>`
+ <details><summary>${ui.howToInterpretResults}</summary><p>${ui.messagesTake14Or9}</p>
+ <p>${ui.theCheckerTestsRealTimeOrderings}</p></details>
+ <div class="studiofoot"><span id="labNotice">${ui.dragTheSliderToReviewNew}</span>${action(
+      'undoKV',
+      ui.undo2
+    )}${action('resetKV', ui.reset2)}${action('generateKV', ui.createKvProject, true)}</div>`
   );
   function draw(index) {
     const frames = replicaRun(trainingActions);
@@ -1281,13 +1321,13 @@ function learnLab() {
         (n, i) =>
           `<section class="panel"><img src="${sprite('etcd')}"><b>${n.name} · <span class="${
             n.down ? 'red' : n.isolated ? 'yellow' : 'green'
-          }">${n.down ? '宕机' : n.isolated ? '隔离' : '在线'}</span></b><code>x = ${esc(n.value)} · #${
-            n.version
-          }</code><div class="kvControls"><button data-node="${i}" data-kv="isolate">${
-            n.isolated ? '连通' : '隔离'
+          }">${n.down ? ui.crash : n.isolated ? ui.isolate : ui.online}</span></b><code>x = ${esc(
+            n.value
+          )} · #${n.version}</code><div class="kvControls"><button data-node="${i}" data-kv="isolate">${
+            n.isolated ? ui.connected4 : ui.isolate
           }</button><button data-node="${i}" data-kv="crash">${
-            n.down ? '重启' : '宕机'
-          }</button><button data-node="${i}" data-kv="wipe">丢盘</button></div></section>`
+            n.down ? ui.restart : ui.crash
+          }</button><button data-node="${i}" data-kv="wipe">${ui.wipeDisk}</button></div></section>`
       )
       .join('');
     document
@@ -1301,28 +1341,26 @@ function learnLab() {
       '">' +
       esc(verdict.message) +
       '</b>' +
-      (timeouts
-        ? '<p class="yellow">' + timeouts + ' 次超时。即便历史合法，请求也可能不可用。</p>'
-        : '');
+      (timeouts ? '<p class="yellow">' + timeouts + ` ${ui.timeoutOccurredEvenIfHistoryIs}</p>` : '');
     $('kvHistory').innerHTML = tableHTML(
-      ['编号', '入口', '操作', '值', '开始', '结束', '结果'],
+      [ui.id2, ui.entry, ui.actions, ui.value, ui.start, ui.end, ui.result2],
       f.history.map((o) => [o.id, o.who, o.type, esc(o.value ?? '—'), o.start, o.end ?? '—', o.status])
     );
     $('prevFrame').disabled = k === 0;
     $('nextFrame').disabled = k === frames.length - 1;
     $('labNotice').textContent =
-      k === frames.length - 1 ? '正在查看最新时刻。' : '回放中，新增操作会追加到最新时刻。';
+      k === frames.length - 1 ? ui.viewingLatestSnapshot : ui.duringReplayNewOperationsAreAppended;
     note();
   }
   function note() {
     $('quorumNote').textContent =
       +$('writeVotes').value + +$('readVotes').value > 3
-        ? 'W + R > 3，读写集合相交。分区时少数派可能无法完成请求。集合相交本身不能证明线性一致性。'
-        : 'W + R ≤ 3，读写集合可能不相交。试试隔离 C，再从 A 写入、从 C 读取。';
+        ? `W + R > ${ui.label3ReadWriteSetsIntersectDuring}`
+        : ui.wR3ReadWriteSets;
   }
   function addAction(act) {
     if (trainingActions.length >= 60) {
-      $('labNotice').textContent = '已达到 60 步，请重置实验';
+      $('labNotice').textContent = ui.reached60StepsPleaseResetThe;
       return;
     }
     trainingActions.push(act);
@@ -1379,7 +1417,7 @@ function moduleShelf(language) {
   const view = $('moduleShelf');
   const modules = localProjectData('reusable-' + language, []);
   view.innerHTML =
-    '<div class="actionsLine"><input id="moduleName" maxlength="42" placeholder="模块名 · 如 UserStore"><button id="saveModule" class="secondary">保存到模块库</button></div>' +
+    `<div class="actionsLine"><input id="moduleName" maxlength="42" placeholder="${ui.moduleNameEGUserstore}"><button id="saveModule" class="secondary">${ui.saveModule}</button></div>` +
     (modules.length
       ? '<div class="actionsLine"><select id="modulePick">' +
         selectOpts(
@@ -1387,40 +1425,40 @@ function moduleShelf(language) {
           modules.length - 1
         ) +
         '</select>' +
-        action('insertModule', '追加到共享代码') +
+        action('insertModule', ui.appendCode) +
         '</div>'
       : '') +
-    '<small id="moduleStatus">模块库按语言在本机跨项目复用。追加后检查客户端名称，保存接口后生效。</small>';
+    `<small id="moduleStatus">${ui.theModuleLibraryEnablesCrossProject}</small>`;
   $('saveModule').onclick = () => {
     const name = $('moduleName').value.trim(),
       src = $('library').value;
     if (!name || !src.trim()) {
-      $('moduleStatus').textContent = '请填写模块名和共享代码';
+      $('moduleStatus').textContent = ui.pleaseEnterModuleNameAndShared;
       return;
     }
     const version = 1 + modules.filter((m) => m.name === name).length;
     modules.push({ name, version, src });
     writeLocal('reusable-' + language, modules);
     moduleShelf(language);
-    $('moduleStatus').textContent = '已保存 ' + name + ' · v' + version;
+    $('moduleStatus').textContent = `${ui.saved} ` + name + ' · v' + version;
   };
   if ($('insertModule'))
     $('insertModule').onclick = () => {
       const src = modules[+$('modulePick').value].src;
       if ($('library').value.includes(src)) {
-        $('moduleStatus').textContent = '当前代码已包含此模块';
+        $('moduleStatus').textContent = ui.currentCodeAlreadyIncludesThisModule;
         return;
       }
       $('library').value = [$('library').value, src].filter(Boolean).join('\n\n');
       $('library').oninput();
-      $('moduleStatus').textContent = '已加入草稿。确认后保存接口。';
+      $('moduleStatus').textContent = ui.addedToDraftConfirmToSave;
     };
 }
 function buildKV() {
   const w = +$('writeVotes').value,
     r = +$('readVotes').value,
     repair = $('repair').checked;
-  const p = { id: 'quorum' + Date.now(), title: '三副本 KV · W' + w + ' R' + r, domain: 0 };
+  const p = { id: 'quorum' + Date.now(), w, r, title: ui.threeReplicaKvW + w + ' R' + r, domain: 0 };
   const g = newPrototype(0);
   g.nodes = g.nodes.slice(0, 2);
   const names = ['redis', 'redis_3', 'redis_4'];
@@ -1430,7 +1468,7 @@ function buildKV() {
     g.edges.push([1, i + 2]);
   }
   g.nextId = 5;
-  g.library = `// 顺序调用三个独立 Redis 实例。沙盘时钟用作单写者版本。
+  g.library = `// Three independent Redis instances. Use virtual time as a single-writer version.
 function replicaStore(nodes, W, R, repair) {
   return {
     put(key, value) {
@@ -1440,7 +1478,7 @@ function replicaStore(nodes, W, R, repair) {
         try { node.set(key, row); votes++; }
         catch (e) { console.warn(e.message); }
       }
-      if (votes < W) throw Error("写入未获得足够确认，部分副本可能已更新");
+      if (votes < W) throw Error(${JSON.stringify(ui.writeDidNotReceiveEnoughAcknowledgments)});
       return { votes, version: row.version };
     },
     get(key, first = 0) {
@@ -1450,7 +1488,7 @@ function replicaStore(nodes, W, R, repair) {
         try { replies.push(node.get(key)); }
         catch (e) { console.warn(e.message); }
       }
-      if (replies.length < R) throw Error("读取未获得足够确认");
+      if (replies.length < R) throw Error(${JSON.stringify(ui.readDidNotGetEnoughAcks)});
       const best = replies.filter(Boolean).sort((a,b)=>b.version-a.version)[0];
       if (repair && best) {
         for (const node of nodes) {
@@ -1498,5 +1536,5 @@ const kv = replicaStore([redis, redis_3, redis_4], ${w}, ${r}, ${repair});`;
   writeLocal('project-' + p.id, g);
   closeDialog();
   useProject(p);
-  toast('已生成独立项目。运行场景测试，检查恢复后的读取。', true);
+  toast(ui.independentProjectGeneratedRunScenarioTests, true);
 }

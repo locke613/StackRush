@@ -1,9 +1,10 @@
 'use strict';
+if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('zh');
 // Exact search for a single register with a bounded number of completed operations.
 // A write that timed out can still have taken effect. Leave it pending in the search.
 function checkRegister(history) {
   const h = history.filter((o) => o.status === 'ok' || o.type === 'write');
-  if (h.length > 12) return { unknown: true, message: '超过 12 次操作，请重置后验证更短的历史。' };
+  if (h.length > 12) return { unknown: true, message: ui.moreThan12OperationsPleaseReset };
   const before = h.map((o, j) =>
     h.reduce(
       (mask, t, i) =>
@@ -36,10 +37,10 @@ function checkRegister(history) {
     ok: !!order,
     order,
     message: !order
-      ? '发现反例，没有满足实时顺序的单键读写历史。'
+      ? ui.counterexampleFoundNoSingleKeyRead
       : order.length
-      ? '可行线性化顺序　' + order.map((id) => '#' + id).join(' → ')
-      : '等待完成一次读写。',
+      ? `${ui.feasibleLinearizationOrder}　` + order.map((id) => '#' + id).join(' → ')
+      : ui.waitingForAReadWriteTo,
   };
 }
 function replicaRun(actions) {
@@ -107,17 +108,22 @@ function replicaRun(actions) {
       schedule(delay, () => {
         const n = nodes[i];
         if (!link(who, i)) {
-          log(title + ' → ' + n.name + ' 消息丢失');
+          log(title + ' → ' + n.name + ` ${ui.messageLost}`);
           return;
         }
         if (write) update(n, op);
         const copy = { ...n };
-        log(title + ' → ' + n.name + (write ? ' 写入版本 ' + n.version : ' 读到 ' + n.value));
+        log(
+          title +
+            ' → ' +
+            n.name +
+            (write ? ` ${ui.writeVersion} ` + n.version : ` ${ui.readFrom} ` + n.value)
+        );
         schedule(delay, () => {
           if (!link(i, who) || op.status !== 'pending') return;
           responses.push(copy);
           if (responses.length < need) {
-            log(title + ' 收到 ' + responses.length + '/' + need + ' 票');
+            log(title + ` ${ui.received} ` + responses.length + '/' + need + ` ${ui.vote}`);
             return;
           }
           const best = responses.slice().sort((x, y) => y.version - x.version)[0];
@@ -130,14 +136,14 @@ function replicaRun(actions) {
                   schedule(5, () => {
                     if (link(who, j)) {
                       update(target, best);
-                      log('读修复 → ' + target.name + ' · ' + target.value);
+                      log(`${ui.readRepair2} ` + target.name + ' · ' + target.value);
                     }
                   });
               });
           }
           op.status = 'ok';
           op.end = time;
-          log(title + ' 完成 · ' + responses.map((r) => r.name).join('+') + ' → ' + op.value);
+          log(title + ` ${ui.done3} ` + responses.map((r) => r.name).join('+') + ' → ' + op.value);
         });
       });
     }
@@ -145,17 +151,17 @@ function replicaRun(actions) {
       if (op.status === 'pending') {
         op.end = time;
         op.status = 'timeout';
-        log(title + ' 超时 · 仅收到 ' + responses.length + '/' + need + ' 票');
+        log(title + ` ${ui.timeoutOnlyReceived} ` + responses.length + '/' + need + ` ${ui.vote}`);
       }
     });
-    log(title + ' 发起 · 需要 ' + need + ' 票');
+    log(title + ` ${ui.initiateRequired} ` + need + ` ${ui.vote}`);
   }
-  log('初始值 v0 · 单键 x · 三副本');
+  log(ui.initialValueV0SingleKeyX);
   for (const action of actions) {
     const n = nodes[action.node];
     if (action.type === 'wait') {
       advance(time + action.ms);
-      log('推进 ' + action.ms + ' ms');
+      log(`${ui.advance} ` + action.ms + ' ms');
       continue;
     }
     if (['write', 'read'].includes(action.type)) {
@@ -165,16 +171,16 @@ function replicaRun(actions) {
     }
     if (action.type === 'isolate') {
       n.isolated = !n.isolated;
-      log(n.name + (n.isolated ? ' 网络隔离' : ' 恢复连接'));
+      log(n.name + (n.isolated ? ` ${ui.networkIsolation}` : ` ${ui.restoreConnection}`));
     }
     if (action.type === 'crash') {
       n.down = !n.down;
-      log(n.name + (n.down ? ' 宕机，保留数据' : ' 重启'));
+      log(n.name + (n.down ? ` ${ui.crashDataPersisted}` : ` ${ui.restart}`));
     }
     if (action.type === 'wipe') {
       n.version = 0;
       n.value = 'v0';
-      log(n.name + ' 丢失本地数据');
+      log(n.name + ` ${ui.lostLocalData}`);
     }
   }
   return frames;

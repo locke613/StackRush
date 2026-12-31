@@ -1,68 +1,69 @@
 'use strict';
+if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('zh');
 const model =
   typeof module === 'undefined'
     ? { compileNode, datasets, makeNode, stableHash, isSql, isStore, isCache, serviceOptions }
     : require('./policy.js');
 const trafficCore = typeof module === 'undefined' ? trafficModel : require('./traffic');
 const parts = {
-  redis: ['Redis', '内存缓存', 15500, 1, '放在 API 后，按容量和淘汰策略缓存热点读取。'],
-  mysql: ['MySQL', '关系数据库', 7800, 12, '用聚簇主键、二级索引和缓冲池优化查询。'],
-  kafka: ['Kafka', '分区事件流', 10500, 3, '插入 API 与存储之间，模拟按键分区、批量消费和确认延迟。'],
-  etcd: ['etcd', '一致性 KV', 3500, 3, '作为小规模键值存储或 S3 的元数据目录，测试多数派失效。'],
-  s3: ['S3', '对象存储', 14000, 27, '作为持久化终点，优化对象路径。可连接 etcd 模拟目录操作。'],
-  lb: ['负载均衡', '路由', 18000, 2, '根据请求字段选择下游实例。'],
-  api: ['API 服务', '投影', 7700, 9, '选择读取字段，平衡网络字节与计算开销。'],
-  cache: ['缓存', '键与 TTL', 12000, 2, '拦截热点读取。未命中时回源到存储路径。'],
-  db: ['数据库', '分区与索引', 7800, 12, '编辑表结构、索引和分区函数，控制读写开销。'],
-  limit: ['限流器', '配额', 20000, 2, '按来源速率执行配额，防止异常请求占满后端。'],
-  queue: ['消息队列', '批处理', 9500, 3, '合并写入以降低数据库负载，同时增加等待时间。'],
-  cdn: ['CDN', '边缘缓存', 20000, 4, '在 API 之前缓存读取，减少回源。'],
-  user: ['用户', '请求', Infinity, 0, '检查流量、样本数据和请求分布。'],
+  redis: ['Redis', ui.memoryCache, 15500, 1, ui.placeAfterTheApiAndTune],
+  mysql: ['MySQL', ui.relationalDb, 7800, 12, ui.tuneQueriesWithClusteredPrimaryKeys],
+  kafka: ['Kafka', ui.eventStream, 10500, 3, ui.placeBetweenApiAndStorageTo],
+  etcd: ['etcd', ui.consistentKv, 3500, 3, ui.testQuorumLossWithASmall],
+  s3: ['S3', ui.objectStore, 14000, 27, ui.tuneObjectPathsConnectEtcdFor],
+  lb: [ui.loadBalancer, ui.routing, 18000, 2, ui.chooseADownstreamInstanceBasedOn],
+  api: [ui.apiServer, ui.projection, 7700, 9, ui.selectTheFieldsToReadAnd],
+  cache: [ui.cache, ui.keyTtl, 12000, 2, ui.serveHotReadsAndFetchMisses],
+  db: [ui.database, ui.shardsIndexes, 7800, 12, ui.editTheSchemaIndexesAndPartition],
+  limit: [ui.rateLimiter, ui.quota, 20000, 2, ui.limitRequestsPerSourceToProtect],
+  queue: [ui.queue, ui.batching, 9500, 3, ui.batchWritesToReduceDatabaseLoad],
+  cdn: ['CDN', ui.edgeCache, 20000, 4, ui.cacheReadsBeforeTheApiTo],
+  user: [ui.users2, ui.requests2, Infinity, 0, ui.inspectTrafficSampleRecordsAndRequest],
 };
 const levels = [
   {
-    title: '短链接服务',
-    desc: '优化短码查询，兼顾跳转延迟和创建成功率。',
+    title: ui.urlShortener,
+    desc: ui.speedUpRedirectsWhileKeepingLink,
     sla: 99,
     latency: 100,
-    help: '查询只有 slug。试试按 slug 的哈希分区，并为 slug 建索引。高峰时再检查 API 读取了多少列。',
+    help: ui.queriesOnlyHaveASlugHash,
     waves: [
-      ['日常访问', 1200, 0.1, 0.85, 0],
-      ['热门链接', 3900, 0.05, 0.98, 0],
-      ['创建高峰', 5400, 0.18, 0.89, 0],
+      [ui.dailyTraffic, 1200, 0.1, 0.85, 0],
+      [ui.viralLink, 3900, 0.05, 0.98, 0],
+      [ui.creationPeak, 5400, 0.18, 0.89, 0],
     ],
   },
   {
-    title: 'API 限流器',
-    desc: '保护开放接口，拦截异常请求，同时保证正常用户访问。',
+    title: ui.apiRateLimiter,
+    desc: ui.blockAbusiveTrafficWhileKeepingThe,
     sla: 98,
     latency: 85,
     block: 95,
-    help: '在入口加限流器，按 req.rate 区分高频来源。观察误伤率，同时为 client_key 选择索引和分区。',
+    help: ui.addAnIngressRateLimiterCheck,
     waves: [
-      ['开放测试', 1500, 0.1, 0.88, 0.1],
-      ['机器人来袭', 6500, 0.1, 0.87, 0.65],
-      ['混合流量', 10500, 0.1, 0.9, 0.64],
+      [ui.openBeta, 1500, 0.1, 0.88, 0.1],
+      [ui.botSurge, 6500, 0.1, 0.87, 0.65],
+      [ui.mixedTraffic, 10500, 0.1, 0.9, 0.64],
     ],
   },
   {
-    title: '秒杀订单',
-    desc: '应对限时抢购与订单写入高峰，保证下单请求及时完成。',
+    title: ui.flashSale,
+    desc: ui.processOrdersWithinTheLatencyTarget,
     sla: 99,
     latency: 95,
-    help: '按 order_no 分区，在 API 和数据库间加入队列。批次越大，单次写入开销越低，等待过久也会拖慢订单。',
+    help: ui.partitionOnOrderNoAddA,
     waves: [
-      ['活动预热', 2100, 0.05, 0.96, 0],
-      ['开售瞬间', 6400, 0.22, 0.93, 0],
-      ['订单涌入', 5100, 0.68, 0.64, 0],
+      [ui.warmUp, 2100, 0.05, 0.96, 0],
+      [ui.launch, 6400, 0.22, 0.93, 0],
+      [ui.orderSurge, 5100, 0.68, 0.64, 0],
     ],
   },
 ];
 const duration = 20;
 const incidents = [
-  ['缓存失效', '热点比例降低 20%，更多请求回源'],
-  ['流量突增', '请求量额外增长 6%'],
-  ['数据库降速', '数据库容量暂时降低 8%'],
+  [ui.cacheExpiry, ui.hotKeyShareDropsBy20],
+  [ui.trafficSpike, ui.requestsIncreaseBy6],
+  [ui.dbSlowdown, ui.databaseCapacityFallsBy8Temporarily],
 ];
 function sample(wave, index, second) {
   const incident = second >= 7 && second <= 12;
@@ -208,7 +209,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
       ready.find((t) => !model.isStore(t.type) && !['queue', 'kafka'].includes(t.type)) ||
       ready.find((t) => ['queue', 'kafka'].includes(t.type)) ||
       ready[0];
-    if (!n) throw Error('连线存在循环');
+    if (!n) throw Error(ui.cycleInConnections);
     pending.delete(n);
     const type = n.type,
       targets = out.get(n),
@@ -229,7 +230,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
       continue;
     }
     for (const [key, label, options, def] of model.serviceOptions[type] || []) {
-      if (!options.includes(n[key] ?? def)) throw Error(parts[type][0] + ' · ' + label + '无效');
+      if (!options.includes(n[key] ?? def)) throw Error(parts[type][0] + ' · ' + label + ui.invalid);
     }
     const rule = model.compileNode(n, d);
     const vars = {
@@ -249,7 +250,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
     if (type === 'etcd') {
       const quorum = Math.floor(n.members / 2) + 1,
         online = n.members - n.failed;
-      if (online < 0) fail('离线数不能大于成员数');
+      if (online < 0) fail(ui.offlineCountExceedsMembership);
       s.quorum = quorum;
       s.online = online;
       s.localReads = 0;
@@ -258,7 +259,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
       let ops = 0;
       for (const j of input) {
         const a = rule.exec(j.req, vars);
-        if (typeof a?.serializable !== 'boolean') fail('请返回布尔值 serializable');
+        if (typeof a?.serializable !== 'boolean') fail(ui.returnABooleanSerializableField);
         j.local = !j.req.write && a.serializable;
         if (j.local) s.localReads += j.count;
         j.denied = online < (j.local ? 1 : quorum);
@@ -279,14 +280,14 @@ function simulate(graph, wave, index = 0, traceId = -1) {
         note(
           n,
           j,
-          (j.catalog ? '目录 · ' : '') +
+          (j.catalog ? `${ui.catalog} ` : '') +
             (j.denied
-              ? '无可用法定人数'
+              ? ui.noQuorum
               : j.local
-              ? '本地读'
+              ? ui.localRead
               : j.req.write
-              ? '多数派提交'
-              : '线性一致读')
+              ? ui.quorumCommit
+              : ui.linearizableRead)
         );
         respond(j, j.denied ? j.count : old, true);
         done(j, served - old, 0);
@@ -299,7 +300,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
       for (const j of input) {
         const a = rule.exec(j.req, vars);
         if (typeof a?.key !== 'string' || !a.key.length || a.key.length > 1024)
-          fail('对象键应为 1–1024 字符');
+          fail(ui.objectKeysMustContain11024);
         j.path = a.key;
         j.prefix = j.path.includes('/') ? j.path.split('/')[0] : '';
         const existing = keys.get(j.path);
@@ -328,7 +329,9 @@ function simulate(graph, wave, index = 0, traceId = -1) {
         note(
           n,
           j,
-          (j.req.write ? 'PUT ' : 'GET ') + j.path.slice(0, 80) + (conflict ? ' · 键冲突' : '')
+          (j.req.write ? 'PUT ' : 'GET ') +
+            j.path.slice(0, 80) +
+            (conflict ? ` ${ui.keyCollisions}` : '')
         );
         if (targets.length) {
           j.count = served;
@@ -339,7 +342,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
       continue;
     }
     if (model.isSql(type)) {
-      if (!number(n.shards, 1, 16, true)) fail('分区数需要 1–16');
+      if (!number(n.shards, 1, 16, true)) fail(ui.use116Shards);
       const schema = (s.schema = rule.schema);
       if (type === 'mysql') {
         const pk = schema.indexes[0].keys[0];
@@ -361,7 +364,8 @@ function simulate(graph, wave, index = 0, traceId = -1) {
       })));
       const locations = (s.locations = d.rows.map((row) => {
         const p = rule.exec(row, vars);
-        if (!number(p, 0, n.shards - 1, true)) fail('分区函数应返回 0 到 ' + (n.shards - 1) + ' 的整数');
+        if (!number(p, 0, n.shards - 1, true))
+          fail(`${ui.returnAnIntegerFrom0To} ` + (n.shards - 1) + ` ${ui.inclusive}`);
         shards[p].rows++;
         return p;
       }));
@@ -416,10 +420,10 @@ function simulate(graph, wave, index = 0, traceId = -1) {
           note(
             n,
             j,
-            (j.req.write ? '写入 ×' + j.batch.toFixed(1) : schema.plan) +
+            (j.req.write ? ui.writes2 + j.batch.toFixed(1) : schema.plan) +
               ' · P' +
               j.dest.join(', P') +
-              ' · 完成 ' +
+              ` ${ui.done2} ` +
               (100 * fraction).toFixed(1) +
               '%'
           );
@@ -435,23 +439,23 @@ function simulate(graph, wave, index = 0, traceId = -1) {
     for (const j of input) {
       const a = (j.action = rule.exec(j.req, vars));
       if (type === 'api' && (typeof a?.project !== 'boolean' || !number(a.windowMs ?? 0, 0, 100)))
-        fail('请返回布尔值 project 和可选的 windowMs 0–100');
-      if (type === 'limit' && !number(a, 0, 50000)) fail('配额范围为 0–50000');
-      if (type === 'lb' && !number(a, 0, vars.targets - 1, true)) fail('下游编号超出范围');
+        fail(ui.returnABooleanProjectAndOptional);
+      if (type === 'limit' && !number(a, 0, 50000)) fail(ui.quotaMustBe050000);
+      if (type === 'lb' && !number(a, 0, vars.targets - 1, true)) fail(ui.downstreamIndexOutOfRange);
       if (
         (type === 'queue' || type === 'kafka') &&
         (!number(a?.batch, 1, 256, true) || !number(a?.wait, 0, 100))
       )
-        fail('请返回 batch 1–256 和 wait 0–100');
+        fail(ui.returnBatchFrom1To256);
       if (type === 'kafka') {
-        if (!['number', 'string'].includes(typeof a?.key)) fail('key 必须是字符串或数值');
+        if (!['number', 'string'].includes(typeof a?.key)) fail(ui.keyMustBeAStringOr);
         if (!j.req.write) continue;
         j.partition = model.stableHash(a.key) % n.partitions;
         s.stream[j.partition] += j.count;
       }
       if (model.isCache(type) || type === 'cdn') {
         if (!['number', 'string'].includes(typeof a?.key) || !number(a.ttl, 0, 3600))
-          fail('返回 key 和 ttl (0–3600)');
+          fail(ui.returnKeyAndTtl03600);
         if (j.kind === 'read' && a.ttl > 0) {
           if (!keyed.has(a.key)) keyed.set(a.key, j.i);
           popularity.set(a.key, (popularity.get(a.key) || 0) + j.count);
@@ -482,7 +486,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
     for (const j of input) {
       const a = j.action;
       if (type === 'kafka' && !j.req.write) {
-        note(n, j, '读取旁路');
+        note(n, j, ui.readBypass);
         send(n, targets, j);
         continue;
       }
@@ -504,8 +508,8 @@ function simulate(graph, wave, index = 0, traceId = -1) {
             note(
               n,
               j,
-              (j.req.write ? '写入' : a.project ? '字段投影' : '完整行') +
-                (j.group ? ' · 合并 ' + j.group.toFixed(2) + '×' : '')
+              (j.req.write ? ui.writes : a.project ? ui.projectedColumns : ui.fullRow) +
+                (j.group ? ` ${ui.coalesced} ` + j.group.toFixed(2) + '×' : '')
             );
 
           if (caches.length && (!j.req.write || !stores.length)) {
@@ -515,7 +519,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
           } else send(n, stores, j);
           break;
         case 'lb':
-          note(n, j, '下游 ' + a);
+          note(n, j, `${ui.downstream} ` + a);
           send(n, targets, j, a);
           break;
         case 'limit': {
@@ -524,7 +528,7 @@ function simulate(graph, wave, index = 0, traceId = -1) {
           if (j.kind === 'bot') stopped += reject;
           else s.dropped += reject;
           j.count -= reject;
-          note(n, j, '配额 ' + a + ' · 拒绝 ' + reject.toFixed(2));
+          note(n, j, `${ui.quota} ` + a + ` ${ui.denied} ` + reject.toFixed(2));
           send(n, targets, j);
           break;
         }
@@ -545,11 +549,11 @@ function simulate(graph, wave, index = 0, traceId = -1) {
               note(
                 n,
                 j,
-                '键 ' +
+                `${ui.key} ` +
                   String(a.key).slice(0, 32) +
-                  ' · 命中 ' +
+                  ` ${ui.hit} ` +
                   (100 * h).toFixed(1) +
-                  '% · 回源 ' +
+                  `${ui.origin} ` +
                   (j.count - matched).toFixed(2)
               );
             hits += matched;
@@ -591,9 +595,9 @@ function simulate(graph, wave, index = 0, traceId = -1) {
             j,
             j.req.write
               ? (type === 'kafka' ? 'P' + j.partition + ' · acks=' + n.acks + ' · ' : '') +
-                  '合并写入 ×' +
+                  ui.batchedWrites +
                   j.batch.toFixed(1)
-              : '透传'
+              : ui.passThrough
           );
           send(n, targets, j);
           break;

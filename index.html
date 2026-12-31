@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>StackRush · 系统设计挑战</title>
+    <title>StackRush · System Design Lab</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -24,21 +24,28 @@
       </div>
       <div class="sep"></div>
       <div id="modeSwitch">
-        <button id="toProto">原型沙盘</button><button id="toGame">流量挑战</button
-        ><button id="toInterview">模拟面试</button><button id="toLearn">原理实验</button>
+        <button id="toProto">Sandbox</button><button id="toGame">Challenges</button
+        ><button id="toInterview">Interviews</button><button id="toLearn">Replica lab</button>
       </div>
       <button id="levels"><i data-i="flag"></i><span id="level"></span><i data-i="down"></i></button>
       <div class="grow"></div>
-      <button id="billing" aria-label="系统费用与故障演练"><span>费用</span><b id="monthUSD">$0</b>/月</button>
-      <button id="dashboard" title="数据面板"><i data-i="pulse"></i><span>数据面板</span></button>
+      <button id="billing" aria-label="System costs and fault drills">
+        <span>Cost</span><b id="monthUSD">$0</b>/mo
+      </button>
+      <button id="dashboard" title="Metrics"><i data-i="pulse"></i><span>Metrics</span></button>
       <div class="sep"></div>
-      <button id="guide" title="玩法指南"><i data-i="book"></i><span>玩法指南</span></button>
-      <button id="sound" title="音效"></button>
-      <button id="settings" title="设置"><i data-i="settings"></i></button>
+      <button id="guide" title="Guide"><i data-i="book"></i><span>Guide</span></button>
+      <select id="locale" aria-label="Interface language" title="Interface language">
+        <option value="en">English</option>
+        <option value="zh">简体中文</option>
+        <option value="ja">日本語</option>
+      </select>
+      <button id="sound" title="Sound"></button>
+      <button id="settings" title="Settings"><i data-i="settings"></i></button>
     </header>
     <main>
       <section id="workspace">
-        <section id="map" aria-label="架构画布">
+        <section id="map" aria-label="Architecture canvas">
           <canvas id="space"></canvas>
           <div class="grid"></div>
           <div id="world">
@@ -52,36 +59,42 @@
             <div id="progress"></div>
           </div>
           <div id="clockBox" class="stagebox">
-            <span>虚拟时间</span><b id="simTime">00:00:00</b><button id="forward">+60s</button
-            ><button id="timeMore" title="调整时间"><i data-i="down"></i></button>
+            <span>Virtual time</span><b id="simTime">00:00:00</b><button id="forward">+60s</button
+            ><button id="timeMore" title="Advance time"><i data-i="down"></i></button>
           </div>
           <div id="incident" hidden></div>
-          <button id="quickFlow" title="用保存的请求在副本中模拟热键访问和缓存分区">▶ 热键演练</button>
+          <button
+            id="quickFlow"
+            title="Replay hot keys and a cache partition using saved requests in an isolated copy"
+          >
+            ▶ Hot key drill
+          </button>
           <div id="flowDeck" hidden></div>
-          <div id="beltKey"><i></i>读<i></i>写<i></i>返回<i></i>失败</div>
+          <div id="beltKey"><i></i>Read<i></i>Write<i></i>Reply<i></i>Error</div>
           <div class="tools zoom">
-            <button id="minus" title="缩小"><i data-i="minus"></i></button><span id="percent">100%</span
-            ><button id="plus" title="放大"><i data-i="plus"></i></button
-            ><button id="fit" title="适应画布"><i data-i="fit"></i></button>
+            <button id="minus" title="Zoom out"><i data-i="minus"></i></button
+            ><span id="percent">100%</span
+            ><button id="plus" title="Zoom in"><i data-i="plus"></i></button
+            ><button id="fit" title="Fit to canvas"><i data-i="fit"></i></button>
           </div>
           <div class="tools edit">
-            <button id="connect" title="连接组件"><i data-i="link"></i>连线</button
-            ><button id="undo" title="撤销"><i data-i="undo"></i></button
-            ><button id="reset" title="重置架构"><i data-i="reset"></i></button>
+            <button id="connect" title="Connect components"><i data-i="link"></i>Connect</button
+            ><button id="undo" title="Undo"><i data-i="undo"></i></button
+            ><button id="reset" title="Reset architecture"><i data-i="reset"></i></button>
           </div>
           <div id="toast" role="status" hidden></div>
         </section>
         <section class="inventory">
           <div class="invhead">
-            <h2><i data-i="box"></i>组件库</h2>
-            <div class="shelves" role="group" aria-label="组件分类">
-              <button id="services" aria-pressed="true">常用服务</button
-              ><button id="basic" aria-pressed="false">基础模块</button>
+            <h2><i data-i="box"></i>Components</h2>
+            <div class="shelves" role="group" aria-label="Component categories">
+              <button id="services" aria-pressed="true">Services</button
+              ><button id="basic" aria-pressed="false">Basics</button>
             </div>
-            <span class="hint">点击接入或拖到画布</span>
+            <span class="hint">Click to add or drag onto the canvas</span>
             <div class="grow"></div>
-            <button id="loadLab"><i data-i="pulse"></i>压测与故障</button
-            ><button id="code"><i data-i="code"></i>组件工作台</button>
+            <button id="loadLab"><i data-i="pulse"></i>Load &amp; faults</button
+            ><button id="code"><i data-i="code"></i>Workbench</button>
           </div>
           <div id="tiles"></div>
         </section>
@@ -89,77 +102,77 @@
       <aside id="challenge">
         <section class="goals">
           <div class="row">
-            <h2><i data-i="target"></i>挑战目标</h2>
-            <button id="details">详情<i data-i="right"></i></button>
+            <h2><i data-i="target"></i>Goals</h2>
+            <button id="details">Details<i data-i="right"></i></button>
           </div>
           <p id="brief"></p>
           <div id="checks"></div>
         </section>
         <section class="monitor">
           <div class="row">
-            <h2><i data-i="pulse"></i>实时监控</h2>
-            <button id="traffic" title="调整沙盘流量"><i data-i="sliders"></i>调节流量</button>
+            <h2><i data-i="pulse"></i>Live metrics</h2>
+            <button id="traffic" title="Change preview traffic"><i data-i="sliders"></i>Traffic</button>
           </div>
           <div class="metrics">
-            <div>请求量<span id="rps"></span></div>
-            <div>P95 延迟<span id="latency"></span></div>
-            <div>成功率<span id="success"></span></div>
+            <div>Requests<span id="rps"></span></div>
+            <div>P95 latency<span id="latency"></span></div>
+            <div>Success<span id="success"></span></div>
           </div>
           <div class="chart">
             <svg id="plot" preserveAspectRatio="none" viewBox="0 0 300 86"></svg>
-            <div class="axis"><span>-30s</span><span>-20s</span><span>-10s</span><span>现在</span></div>
+            <div class="axis"><span>-30s</span><span>-20s</span><span>-10s</span><span>Now</span></div>
           </div>
         </section>
         <section class="events">
           <div class="row">
-            <h2><i data-i="terminal"></i>事件日志</h2>
-            <button id="history" title="查看全部日志"><i data-i="expand"></i></button>
+            <h2><i data-i="terminal"></i>Event log</h2>
+            <button id="history" title="View all logs"><i data-i="expand"></i></button>
           </div>
           <div id="feed"></div>
         </section>
         <section class="action">
           <button id="play" class="primary"></button>
-          <button id="speed" title="切换模拟速度">1×</button>
+          <button id="speed" title="Change simulation speed">1×</button>
         </section>
       </aside>
       <aside id="consolePanel">
         <div id="interviewStrip" hidden></div>
         <section class="compose">
           <div class="row">
-            <h2><i data-i="terminal"></i>请求控制台</h2>
-            <button id="handler"><i data-i="code"></i>编辑逻辑</button>
+            <h2><i data-i="terminal"></i>Request console</h2>
+            <button id="handler"><i data-i="code"></i>Edit logic</button>
           </div>
           <div class="endpoint">
-            <select id="route" aria-label="选择接口"></select
-            ><button id="newRoute" title="新增接口"><i data-i="plus"></i></button>
+            <select id="route" aria-label="Select endpoint"></select
+            ><button id="newRoute" title="Add endpoint"><i data-i="plus"></i></button>
           </div>
           <div class="row">
-            <label for="payload">请求数据 · JSON</label><button id="sampleReq">填入示例</button>
+            <label for="payload">Payload · JSON</label><button id="sampleReq">Use sample</button>
           </div>
           <textarea id="payload" spellcheck="false"></textarea>
           <div class="sendrow">
-            <button id="send" class="primary"><i data-i="play"></i>发送请求</button
-            ><select id="repeat" aria-label="重复次数">
-              <option value="1">1 次</option>
-              <option value="2">2 次</option>
-              <option value="10">10 次</option>
-              <option value="50">50 次</option>
+            <button id="send" class="primary"><i data-i="play"></i>Send request</button
+            ><select id="repeat" aria-label="Repeat count">
+              <option value="1">1×</option>
+              <option value="2">2×</option>
+              <option value="10">10×</option>
+              <option value="50">50×</option>
             </select>
           </div>
         </section>
         <section id="replayPanel" hidden></section>
         <section class="response">
           <div class="row">
-            <h2>响应</h2>
+            <h2>Response</h2>
             <span id="statusLine"></span>
           </div>
           <pre id="response"></pre>
         </section>
         <section class="timeline">
           <div class="row">
-            <h2><i data-i="pulse"></i>调用链</h2>
+            <h2><i data-i="pulse"></i>Trace</h2>
             <div class="testlinks">
-              <button id="tests">场景测试</button><button id="allCalls">请求历史 ›</button>
+              <button id="tests">Tests</button><button id="allCalls">History ›</button>
             </div>
           </div>
           <div id="calls"></div>
@@ -169,10 +182,12 @@
     <dialog id="modal">
       <div class="dialoghead">
         <h2 id="heading"></h2>
-        <button id="close" title="关闭"><i data-i="close"></i></button>
+        <button id="close" title="Close"><i data-i="close"></i></button>
       </div>
       <div id="body"></div>
     </dialog>
+    <script src="messages.js"></script>
+    <script src="locale.js"></script>
     <script src="acorn.js"></script>
     <script src="policy.js"></script>
     <script src="traffic.js"></script>
@@ -185,9 +200,9 @@
     <script src="journal.js"></script>
     <script src="app.js"></script>
     <script src="lab.js"></script>
+    <script src="practice.js"></script>
     <script src="prototype.js"></script>
     <script src="workload.js"></script>
-    <script src="practice.js"></script>
     <script src="replicas.js"></script>
     <script src="arena.js"></script>
     <script src="fleet.js"></script>

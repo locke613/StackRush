@@ -1,28 +1,33 @@
 'use strict';
+if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('zh');
 // Sample the actual handler on a private state copy, then replay those observed
 // service paths through a deterministic, weighted discrete-event queue.
 const capacityModel = typeof module === 'undefined' ? trafficModel : require('./traffic');
 const routeHash = typeof module === 'undefined' ? stableHash : require('./policy').stableHash;
 const faults = {
-  none: '无故障',
-  partition: '网络分区',
-  slow: '服务延迟 +180 ms',
-  loss: '间歇丢包',
-  ack: '写入确认丢失',
-  flush: '清空缓存',
-  duplicate: '重复投递',
+  none: ui.noFault,
+  partition: ui.networkPartition,
+  slow: ui.serviceLatency180Ms,
+  loss: ui.intermittentPacketLoss,
+  ack: ui.writeAckLost,
+  flush: ui.clearCache,
+  duplicate: ui.duplicateDelivery,
 };
 const shapes = {
-  steady: '均匀访问',
-  hot: '热点集中',
-  burst: '峰值突增',
-  cold: '冷缓存',
-  mixed: '读写混合',
-  same: '重复当前输入',
+  steady: ui.uniformAccess,
+  hot: ui.hotKeys2,
+  burst: ui.burst,
+  cold: ui.coldCache,
+  mixed: ui.readWriteMix,
+  same: ui.repeatCurrentInput,
 };
 function prepareStep(g, r, input, extra = {}) {
   if (!r || !g.edges.some(([a, b]) => a === 0 && b === r.api))
-    return { unreachable: r ? '用户未连接此 API' : '未实现约定的接口', input, ...extra };
+    return {
+      unreachable: r ? ui.userNotConnectedToThisApi : ui.requiredEndpointMissing,
+      input,
+      ...extra,
+    };
   const {
     source: handler,
     language,
@@ -41,16 +46,16 @@ function prepareStep(g, r, input, extra = {}) {
 }
 function workloadSteps(g, d, config) {
   const r = g.routes.find((t) => t.id === config.route);
-  if (!r) throw Error('请选择有效的接口');
+  if (!r) throw Error(ui.pleaseSelectAValidEndpoint);
   const second = g.routes.find((t) => t.id === config.second);
-  if (config.shape === 'mixed' && !second) throw Error('请设置第二个接口');
+  if (config.shape === 'mixed' && !second) throw Error(ui.pleaseSetTheSecondEndpoint);
   const inputs = new Map();
   function data(t) {
     if (!inputs.has(t)) {
       const raw = config.fixedInput ?? JSON.parse(t.input),
         list = Array.isArray(raw) ? raw : [raw];
       if (!list.length || list.some((obj) => !obj || typeof obj !== 'object' || Array.isArray(obj)))
-        throw Error('检查接口的 JSON 输入');
+        throw Error(ui.checkTheJsonInputForThe);
       inputs.set(t, list);
     }
     return inputs.get(t);
@@ -118,7 +123,7 @@ function simulatePaths(steps, data, services, config) {
   const resources = {};
   const create = (id, name, lanes, price) =>
     (resources[id] = { id, name, lanes, price, free: 0, work: 0, calls: 0, wait: 0, bytes: 0, peak: 0 });
-  create('wire', '网络', 1, config.bandwidth / 1000);
+  create('wire', ui.network, 1, config.bandwidth / 1000);
   function provision(id, name, n, slots, price) {
     const type = n.type || n.kind,
       count = capacityModel.sizeOf(n);

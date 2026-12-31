@@ -99,7 +99,7 @@ window.belts = (() => {
       if (!n) continue;
       if (!id) {
         const label = b.querySelector('.userload');
-        const rate = f ? fmt(f.rate) + ' RPS' : proto ? 'JSON 请求' : fmt(report?.rps || 0) + ' RPS';
+        const rate = f ? fmt(f.rate) + ' RPS' : proto ? ui.jsonRequest : fmt(report?.rps || 0) + ' RPS';
         const risk = crowd.rows.some((row) => row.streak > 0);
         label.innerHTML =
           rate +
@@ -108,11 +108,11 @@ window.belts = (() => {
               (risk ? 'atRisk' : '') +
               '">' +
               fmt(crowd.active) +
-              ' 人' +
-              (crowd.lost ? ' · −' + fmt(crowd.lost) : risk ? ' · 风险' : '') +
+              ` ${ui.users}` +
+              (crowd.lost ? ' · −' + fmt(crowd.lost) : risk ? ` ${ui.risk}` : '') +
               '</span>'
             : '');
-        b.title = crowd.initial ? '点击查看各客户端的失败率与流失' : '发起请求';
+        b.title = crowd.initial ? ui.viewFailureRateAndChurnBy : ui.sendRequest3;
         b.classList.toggle('losing', risk);
         const stamp = [proto ? 'proto' : 'game', f?.index ?? tick, crowd.lost].join('-');
         if (crowd.delta && b.dataset.loss !== stamp && motion) {
@@ -128,20 +128,20 @@ window.belts = (() => {
       const hot = !!stat?.hotspot;
       const badge = b.querySelector('.hostCount');
       if (badge) badge.textContent = '×' + trafficModel.sizeOf(n);
-      b.title = (n.alias || parts[n.type][0]) + ' · ' + trafficModel.sizeOf(n) + ' 台机器 · 点击管理';
+      b.title = (n.alias || parts[n.type][0]) + ' · ' + trafficModel.sizeOf(n) + ` ${ui.serversManage}`;
       b.classList.toggle('hotspot', hot);
       b.querySelector('.heatFlag')?.remove();
       if (hot) {
-        const caption = (stat.skew >= 1.8 ? '热点' : '过载') + ' · M' + pad(stat.peak + 1);
+        const caption = (stat.skew >= 1.8 ? ui.hotspot : ui.overload) + ' · M' + pad(stat.peak + 1);
         b.insertAdjacentHTML('beforeend', '<span class="heatFlag">' + caption + '</span>');
-        b.title = caption + ' · 点击查看全部机器和热键';
+        b.title = caption + ` ${ui.viewAllServersAndHotKeys}`;
       }
       if (f) {
         const v = stat?.load || 0;
         b.querySelector('.percent-badge').textContent = f.effects.some(
           (t) => t.id === id && t.kind === 'partition'
         )
-          ? '分区'
+          ? ui.partition
           : pct(v);
         const bar = b.querySelector('.load b');
         bar.style.width = Math.min(100, v * 100) + '%';
@@ -151,7 +151,7 @@ window.belts = (() => {
           f.effects.some((t) => t.id === id && t.kind === 'partition') ||
             !!(replay.result.config.current && n.offline)
         );
-        if (stat?.machines && !hot) b.title = '点击查看机器和热键';
+        if (stat?.machines && !hot) b.title = ui.viewServersAndHotKeys;
       }
     }
     for (const rail of rails) {
@@ -163,8 +163,13 @@ window.belts = (() => {
       rail.g.classList.toggle('jam', rail.load > 0.95);
       if (f) rail.g.style.opacity = line ? 1 : 0.28;
       rail.g.querySelector('title').textContent =
-        (line ? '请求 ' + fmt(line.total) + ' / 秒 · 返回 ' + fmt(line.returned) + ' / 秒 · ' : '') +
-        '点击编辑连线';
+        (line
+          ? `${ui.requests2} ` +
+            fmt(line.total) +
+            ` ${ui.sResponse} ` +
+            fmt(line.returned) +
+            ` ${ui.sec} `
+          : '') + ui.clickToEditConnection;
       if (!motion || (!line && !sequence.length))
         rail.boxes.forEach((el) => (el.style.display = 'none'));
     }
@@ -329,7 +334,7 @@ window.belts = (() => {
   }
   function start(result) {
     if (result.owner !== ident() || result.revision !== revision())
-      return toast('拓扑或代码已更改，请重新执行压测');
+      return toast(ui.topologyOrCodeChangedRunThe);
     closeDialog();
     sequence = [];
     window.economy?.benchmark(result);
@@ -356,14 +361,14 @@ window.belts = (() => {
     deck.innerHTML =
       '<div class="deckTitle"><b>' +
       fmt(f.rate) +
-      ' RPS</b>　成功 ' +
+      ` RPS</b>　${ui.success3} ` +
       metric(f.success) +
       '%　<span class="' +
       (conditions ? 'yellow' : 'green') +
       '">' +
-      (conditions || '无故障') +
+      (conditions || ui.noFault) +
       '</span></div><div class="deckNav"><button id="deckPause">' +
-      (replay.paused ? (f.index === 5 ? '重播' : '继续') : '暂停') +
+      (replay.paused ? (f.index === 5 ? ui.replay2 : ui.resume2) : ui.pause2) +
       '</button>' +
       replay.frames
         .map(
@@ -378,17 +383,21 @@ window.belts = (() => {
             's</button>'
         )
         .join('') +
-      '<button id="deckReport">报告</button><button id="deckExit">退出</button></div>';
+      `<button id="deckReport">${ui.report}</button><button id="deckExit">${ui.exit}</button></div>`;
     const panel = $('replayPanel'),
       phase = replay.result.phases[f.index];
     const dbs = graph.nodes.filter((n) => f.stats[n.id]?.machines);
-    panel.innerHTML = `<div class="row"><h2>压测回放 · ${f.index}s</h2><small>隔离副本</small></div>
-   <div class="beltMetrics"><span>P95<b>${metric(phase.p95)} ms</b></span><span>超时<b class="${
+    panel.innerHTML = `<div class="row"><h2>${ui.loadTestReplay} ${f.index}s</h2><small>${
+      ui.isolatedCopy
+    }</small></div>
+   <div class="beltMetrics"><span>P95<b>${metric(phase.p95)} ms</b></span><span>${ui.timeout}<b class="${
       phase.timeOut ? 'red' : ''
-    }">${fmt(phase.timeOut)}</b></span><span>留存<b>${pct(
+    }">${fmt(phase.timeOut)}</b></span><span>${ui.retained}<b>${pct(
       f.clients.active / f.clients.initial
     )}</b></span></div>
-   <button id="showClients">客户端流失<strong>${fmt(f.clients.lost)} 人　›</strong></button>
+   <button id="showClients">${ui.clientChurn}<strong>${fmt(f.clients.lost)} ${
+      ui.users3
+    }</strong></button>
    ${dbs
      .map((n) => {
        const stat = f.stats[n.id];
@@ -399,7 +408,7 @@ window.belts = (() => {
          esc(n.alias || parts[n.type][0]) +
          ' · ' +
          stat.machines.length +
-         ' 台<strong class="' +
+         ` ${ui.servers5}<strong class="` +
          (stat.hotspot ? 'red' : '') +
          '">M' +
          pad(stat.peak + 1) +
@@ -409,7 +418,7 @@ window.belts = (() => {
        );
      })
      .join('')}
-   <p>本秒估算 · 请求 / 返回</p>
+   <p>${ui.estimateForThisSecondRequestsResponses}</p>
    ${Object.entries(f.lines)
      .map(([id, row]) => {
        const [a, b] = id.split('-').map(Number),
@@ -427,7 +436,7 @@ window.belts = (() => {
        );
      })
      .join('')}
-   <p>点击画布上的用户或组件查看详情。发送新请求会退出回放。</p>`;
+   <p>${ui.clickUsersOrComponentsOnThe}</p>`;
     $('showClients').onclick = clients;
     panel
       .querySelectorAll('[data-fleet]')
@@ -465,7 +474,7 @@ window.belts = (() => {
       end: 5,
     };
     quick.disabled = true;
-    quick.textContent = '采样中…';
+    quick.textContent = ui.sampling;
     try {
       const r = endpoint();
       const setup = cache && r.method === 'GET' ? prepareStep(graph, r, reqList(r.input, 1)[0]) : null;
@@ -476,26 +485,42 @@ window.belts = (() => {
       toast(e.message);
     } finally {
       quick.disabled = false;
-      quick.textContent = '▶ 热键演练';
+      quick.textContent = ui.hotKeyDrill;
     }
   };
   function clients() {
     const pop = population();
     const rows = pop.rows.slice().sort((a, b) => a.active - b.active || b.failure - a.failure);
-    const unit = proto && !replay ? '批' : '秒';
+    const unit = proto && !replay ? ui.batch : ui.s;
     arenaPage(
-      '客户端留存',
-      `<div class="labmetrics">${card('初始用户', fmt(pop.initial), '每组 1,000 人')}${card(
-        '活跃用户',
+      ui.clientRetention,
+      `<div class="labmetrics">${card(
+        ui.initialUsers,
+        fmt(pop.initial),
+        ui.label1000UsersPerGroup
+      )}${card(
+        ui.activeUsers,
         fmt(pop.active),
-        '留存 ' + pct(pop.active / pop.initial)
-      )}${card('累计流失', fmt(pop.lost), '本' + unit + '流失 ' + fmt(pop.delta))}${card(
-        '高失败率',
-        rows.filter((r) => r.streak > 0).length + ' 组',
-        '失败率 ≥ 20%'
+        `${ui.retained} ` + pct(pop.active / pop.initial)
+      )}${card(
+        ui.cumulativeChurn,
+        fmt(pop.lost),
+        (unit === ui.s ? ui.currentSecond : ui.current + unit) + ` · ${ui.lost} ` + fmt(pop.delta)
+      )}${card(
+        ui.highFailureRate,
+        rows.filter((r) => r.streak > 0).length + ` ${ui.group}`,
+        ui.failureRate20
       )}</div>
    ${tableHTML(
-     ['客户端', '请求 / ' + unit, '失败率', '连续高失败', '活跃人数', '累计流失', '最近 20 ' + unit],
+     [
+       ui.client,
+       `${ui.request} ` + unit,
+       ui.failureRate,
+       ui.failureStreak,
+       ui.activeUsers2,
+       ui.cumulativeChurn,
+       `${ui.last20} ` + unit,
+     ],
      rows.map((row) => [
        esc(row.name),
        fmt(row.rate),
@@ -509,7 +534,7 @@ window.belts = (() => {
              (h) =>
                '<i title="' +
                pct(h.failure) +
-               ' 失败 · 流失 ' +
+               ` ${ui.failedChurned} ` +
                h.lost +
                '" style="height:' +
                Math.max(3, 24 * h.failure) +
@@ -521,16 +546,20 @@ window.belts = (() => {
          '</span>',
      ])
    )}
-   <p>每个客户端独立计算。连续 3 ${unit}失败率达到 20% 后，每${unit}流失人数为活跃人数 × 失败率 × 10%，四舍五入。恢复后立即停止流失，已离开的用户本轮不回流。</p>
+   <p>${ui.eachClientGroupStartsLosingUsers} ${unit}${ui.isTheSamplingUnitAtA}${unit}${
+        ui.losesActiveUsersFailureRate10
+      }</p>
    <p>${
      proto
-       ? (replay
-           ? '回放按压测超时和错误响应估算流失。压测固定原始速率，拖动时间线不会重复扣除人数。'
-           : '每次发送算一批，统计 5xx 和 429。切换项目重新开始。') +
-         ' 以 client_id、clientId、client_key 或 tenant_id 分组，缺省为 Web。'
-       : '四组模拟客户端按样本序号轮流分配。只统计正常请求，异常流量不参与。流失按比例减少后续实际请求量，每场挑战重新开始。'
+       ? (replay ? ui.replayEstimatesChurnBasedOnLoad : ui.eachSendCountsAsABatch) +
+         ` ${ui.groupByClientIdClientidClient}`
+       : ui.fourSimulatedClientsAreAssignedSequentially
    }</p>
-   <div class="studiofoot"><span>教学模型 · 合成用户</span>${action('userBack', '返回画布', true)}</div>`
+   <div class="studiofoot"><span>${ui.teachingModelSyntheticUsers}</span>${action(
+        'userBack',
+        ui.backToCanvas2,
+        true
+      )}</div>`
     );
     $('userBack').onclick = closeDialog;
   }
@@ -540,12 +569,12 @@ window.belts = (() => {
     const peak = stat.peak;
     view.innerHTML = `<div class="fleetHead"><div><b>${esc(node.alias || parts[node.type][0])} #${
       node.id
-    } · ${list.length} 台机器</b><p>${
+    } · ${list.length} ${list.length === 1 ? ui.singleServer : ui.servers2}</b><p>${
       sql
-        ? '一个分区对应一台机器。' +
-          (stat.fanout > 1 ? '当前查询广播至所有分区。' : '当前查询按分区键定向路由。')
-        : '压测模拟 · 业务键哈希路由。底层仍共用 SQLite。'
-    }</p></div><button id="focusPeak">定位最忙机器 ↘</button></div>
+        ? ui.onePartitionMapsToOneServer +
+          (stat.fanout > 1 ? ui.theCurrentQueryIsBroadcastTo : ui.theCurrentQueryIsRoutedDirectly)
+        : ui.loadTestSimulationBusinessKeyHash
+    }</p></div><button id="focusPeak">${ui.locateBusiestServer}</button></div>
     <div class="fleetGrid">${list
       .map((m, i) => {
         const hot = m.load >= 0.95 || (m.load >= 0.65 && m.load >= 1.8 * stat.avg);
@@ -562,14 +591,14 @@ window.belts = (() => {
           rectBar(m.load, hot ? '#ff607b' : loadColor(m.load)) +
           '<small>' +
           fmt(m.reads) +
-          ' 读 · ' +
+          ` ${ui.read3} ` +
           fmt(m.writes) +
-          ' 写 / s</small></button>'
+          ` ${ui.writesS}</small></button>`
         );
       })
       .join('')}</div>
     <div id="machineDetail"></div>
-    <div class="notes">红色表示负载达到 95%，或负载至少 65% 且达到集群平均的 1.8 倍。负载按所需处理时间与可用容量之比计算，可超过 100%。</div>`;
+    <div class="notes">${ui.redIndicatesLoadReaching95Or}</div>`;
     function choose(i) {
       view
         .querySelectorAll('[data-machine]')
@@ -594,14 +623,14 @@ window.belts = (() => {
       share = top ? top.work / m.work : 0;
     const detail = $('machineDetail');
     const hint = !rate
-      ? '本阶段没有请求到达这台机器。'
+      ? ui.noRequestsHaveArrivedAtThis
       : stat.fanout > 1
-      ? '读取在多个分区重复执行。检查 WHERE 中的业务键与分区函数是否匹配。'
+      ? ui.readOperationsAreExecutedRedundantlyAcross
       : share > 0.5
-      ? '单键占比过高。尝试请求合并、热点缓存或拆分写入。单纯增加分区无法拆散一个键。'
+      ? ui.singleKeySkewIsTooHigh
       : stat.avg >= 0.95
-      ? '多台机器同时接近饱和。检查索引、批量写入和整体并发。'
-      : '对比各机器的读写比例和热键分布，检查路由是否均衡。';
+      ? ui.multipleServersAreSimultaneouslyApproachingSaturation
+      : ui.compareReadWriteRatiosAndHot;
     detail.innerHTML =
       '<h3>' +
       machineName(node, i) +
@@ -609,23 +638,23 @@ window.belts = (() => {
       pad(i) +
       '　' +
       (stat.avg ? metric(m.load / stat.avg) : 0) +
-      ' × 集群均值</h3>' +
+      ` ${ui.clusterAverage}</h3>` +
       '<div class="labmetrics">' +
       card(
-        '负载',
+        ui.load,
         '<span style="color:' + loadColor(m.load) + '">' + pct(m.load) + '</span>',
-        '平均 ' + pct(stat.avg)
+        `${ui.average} ` + pct(stat.avg)
       ) +
-      card('平均排队', metric(m.wait / Math.max(rate, 0.0001)) + ' ms', '模型估算') +
-      card('失败 / 秒', metric(m.errors), '含本机超时或过载') +
-      card('首键负载占比', pct(share), entries.length + ' 个访问键') +
+      card(ui.avgQueue, metric(m.wait / Math.max(rate, 0.0001)) + ' ms', ui.modelEstimate) +
+      card(ui.failuresS2, metric(m.errors), ui.includesLocalTimeoutOrOverload) +
+      card(ui.topKeyShare, pct(share), entries.length + ` ${ui.distinctKeys}`) +
       '</div><p>' +
       hint +
       '</p>' +
       (rate
-        ? '<b>热键 · 按负载排序</b>' +
+        ? `<b>${ui.hotKeysSortedByLoad}</b>` +
           tableHTML(
-            ['业务键', '读取 / s', '写入 / s', '本机负载占比'],
+            [ui.businessKeys, ui.readsS, ui.writesS2, ui.serverLoadShare],
             entries
               .slice(0, 10)
               .map((v, k) => [
@@ -652,7 +681,7 @@ window.belts = (() => {
             'beforeend',
             '<section id="keySamples"><h3>' +
               esc(key) +
-              ' · 本秒代码样本</h3>' +
+              ` ${ui.codeSamplesForThisSecond}</h3>` +
               samples
                 .map(
                   (s, j) =>
@@ -662,7 +691,7 @@ window.belts = (() => {
                     esc(trafficModel.client(s.step.input)) +
                     '　' +
                     esc(s.step.path) +
-                    ' · 模型成功 ' +
+                    ` ${ui.modelSuccess} ` +
                     pct(s.ok / s.requests) +
                     '</summary><pre>' +
                     esc(
@@ -683,9 +712,9 @@ window.belts = (() => {
                               ' ms'
                           )
                           .join('\n') +
-                        '\n样本状态 ' +
+                        `\n${ui.sampleStatus} ` +
                         s.out.status +
-                        '，未计排队'
+                        ui.queueTimeExcluded
                     ) +
                     '</pre></details>'
                 )
@@ -704,7 +733,7 @@ window.belts = (() => {
     }
     if (!node.id) return false;
     if (processing) {
-      toast('请等待当前请求完成');
+      toast(ui.pleaseWaitForTheCurrentRequest);
       return true;
     }
     serverFleet(node, replay, showShard);

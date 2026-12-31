@@ -44,15 +44,21 @@ function replayJournal(state, node, which) {
       rows.push({
         machine: which,
         time: frame.index * 1000,
-        op: '不可达',
+        op: ui.unreachable,
         level: 'ERROR',
-        detail: '实例离线或网络分区',
+        detail: ui.instanceOfflineOrNetworkPartition,
       });
     for (const sample of host.samples.values()) {
       const s = state.result.samples[sample.index];
       const t = sample.call;
       const text = t
-        ? (t.origin ? '回源 · ' : t.negative ? '负缓存 · ' : t.fill ? '回填 · ' : '') +
+        ? (t.origin
+            ? `${ui.originFetch} `
+            : t.negative
+            ? `${ui.negativeCache} `
+            : t.fill
+            ? `${ui.cacheFill} `
+            : '') +
           t.args +
           ' → ' +
           (t.error || t.loaderError || t.value || '')
@@ -62,13 +68,17 @@ function replayJournal(state, node, which) {
         time: frame.index * 1000,
         path: s.step.path,
         level: sample.errors > 0.0001 ? 'ERROR' : 'INFO',
-        op: '样本 ' + pad(sample.index + 1) + ' · ' + (t ? t.name + '.' + t.op : 'HTTP ' + s.out.status),
+        op:
+          `${ui.sample} ` +
+          pad(sample.index + 1) +
+          ' · ' +
+          (t ? t.name + '.' + t.op : 'HTTP ' + s.out.status),
         detail:
-          '分配 ' +
+          `${ui.assigned} ` +
           metric(sample.count) +
-          ' · 失败 ' +
+          ` ${ui.failed2} ` +
           metric(sample.errors) +
-          ' · 平均排队 ' +
+          ` ${ui.avgQueueTime} ` +
           metric(sample.wait / sample.count) +
           ' ms\n' +
           text.slice(0, 1000),
@@ -90,28 +100,28 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   const name = node.alias || parts[node.type][0];
   const prefix = (sql ? 'DB' : node.type.toUpperCase()) + pad(id) + '-M';
   const source = direct
-    ? '本页手动请求 · 最近 20 次 / 台'
+    ? ui.manualRequestsOnThisPageLast
     : state
-    ? '压测回放 · 第 ' + current.index + ' 秒'
+    ? `${ui.replay} ` + current.index + ` ${ui.s}`
     : tick
-    ? '流量挑战 · 第 ' + tick + ' 秒'
-    : '流量挑战 · 预览';
+    ? `${ui.challenge} ` + tick + ` ${ui.s}`
+    : ui.challengePreview;
   const opts = node.type === 'etcd' ? [3, 5, 7] : Array.from({ length: 16 }, (_, i) => i + 1);
   const healthy = list.filter((m) =>
     ['good', 'idle'].includes(trafficModel.health(m, stat?.avg)[0])
   ).length;
   const hint =
     node.type === 'etcd'
-      ? '奇数成员 · 多数派确认'
+      ? ui.oddMembersMajorityConfirmation
       : sql
       ? proto
-        ? '按业务键哈希 · 每台独立排队'
-        : '分区函数路由 · 每台一个分区'
+        ? ui.hashByBusinessKeyIndependentQueue
+        : ui.partitionFunctionRoutingOnePartitionPer
       : api
-      ? '轮询分配 · 共享接口代码'
+      ? ui.roundRobinAllocationSharedEndpointCode
       : proto
-      ? '按键分配 · 共享组件数据'
-      : '按组件总容量模拟分流';
+      ? ui.keyBasedAllocationSharedComponentData
+      : ui.trafficSplitsAccordingToTotalCapacity;
   const display = (m, i) => {
     const [color, label] = trafficModel.health(m, stat?.avg);
     const total = m.reads + m.writes;
@@ -120,52 +130,60 @@ function serverFleet(node, state, showShard, chosen, message = '') {
      <span class="rackTitle"><img alt="" src="${sprite(node.type)}"><span><b>${
       prefix + pad(i + 1)
     }</b><small><i></i>${label}</small></span></span>
-     <span class="rackValue">${direct ? '失败率' : '负载'}<strong>${
+     <span class="rackValue">${direct ? ui.failureRate : ui.load}<strong>${
       total ? pct(percent) : '—'
     }</strong></span>
      ${rectBar(percent, 'var(--health)')}
      <span class="rackValue"><small>${
-       direct ? fmt(total) + ' 次请求' : fmt(total) + ' RPS'
+       direct ? fmt(total) + ` ${total === 1 ? ui.singleRequest : ui.requests3}` : fmt(total) + ' RPS'
      }</small><small>${
       m.down
-        ? '不可达'
+        ? ui.unreachable
         : direct
         ? m.last
           ? metric(m.last.ms) + ' ms'
-          : '待请求'
-        : metric(m.errors) + ' 失败/s'
+          : ui.waiting
+        : metric(m.errors) + ` ${ui.failuresS}`
     }</small></span>
    </button>`;
   };
   arenaPage(
-    esc(name) + ' · 服务器管理',
+    esc(name) + ` ${ui.servers}`,
     `<div class="fleetPage">
     <div class="rackBar">
-     <div><h3>${count} 台机器 <small>${healthy} 正常 · ${
+     <div><h3>${count} ${count === 1 ? ui.singleServer : ui.servers2} <small>${healthy} ${ui.healthy2} ${
       count - healthy
-    } 需关注</small></h3><small>${hint}</small></div>
-     <div class="scaleControls"><label for="serverCount">机器数</label><button id="scaleDown" aria-label="减少机器">−</button><select id="serverCount">${selectOpts(
-       opts,
-       count
-     )}</select><button id="scaleUp" aria-label="增加机器">＋</button>${action(
+    } ${ui.needAttention}</small></h3><small>${hint}</small></div>
+     <div class="scaleControls"><label for="serverCount">${
+       ui.servers3
+     }</label><button id="scaleDown" aria-label="${
+      ui.reduceServers
+    }">−</button><select id="serverCount">${selectOpts(
+      opts,
+      count
+    )}</select><button id="scaleUp" aria-label="${ui.addServers}">＋</button>${action(
       'scaleApply',
-      '应用变更',
+      ui.applyChanges,
       true
     )}</div>
     </div>
     <div class="rackHint" role="status" id="scaleHint"></div>
     <div class="rackList">${list.map(display).join('')}</div>
-    <div class="rackSelection"><b id="hostLabel"></b><div class="tabs"><button id="hostLogs">机器日志</button>${
-      sql && !direct ? action('hostMetrics', '负载与热键') : ''
-    }</div><button id="focusPeak">${direct ? '定位异常 / 最近' : '定位最忙机器'} ↘</button></div>
+    <div class="rackSelection"><b id="hostLabel"></b><div class="tabs"><button id="hostLogs">${
+      ui.serverLogs
+    }</button>${
+      sql && !direct ? action('hostMetrics', ui.loadHotKeys) : ''
+    }</div><button id="focusPeak">${direct ? ui.recentIssues : ui.busiestServer} ↘</button></div>
     <div id="machineDetail"></div>
-    <details class="rackRules"><summary>健康状态与容量说明</summary><p>灰色为空闲或离线，绿色为健康，黄色表示负载达到 75%、平均排队超过 50 ms 或存在失败。红色表示失败率达到 20%、负载达到 95% 或出现明显热点。手动请求按每台最近 20 次调用评估失败率，API 统计 5xx 和 429。</p>
-    <p>扩缩容保留单机处理能力。压测采用默认规模的资源配置，API 默认三台，SQL 默认四台。服务状态和数据由组件共享。机器数改变分流、排队与月费。etcd 使用独立的多数派规则。</p></details>
+    <details class="rackRules"><summary>${ui.healthAndCapacity}</summary><p>${
+      ui.grayIndicatesIdleOrOfflineGreen
+    }</p>
+    <p>${ui.scalingPreservesSingleInstanceCapacityLoad}</p></details>
     </div><div class="studiofoot"><span>${source}</span>
-    ${api && direct ? action('hostSend', '发送当前请求') : ''}
-    ${action('fleetBill', '费用明细')}
-    ${action('openStore', proto ? (api ? '编辑接口逻辑' : '服务数据与日志') : '组件代码')}
-    ${action('backBelts', '返回画布', true)}</div>`
+    ${api && direct ? action('hostSend', ui.sendRequest2) : ''}
+    ${action('fleetBill', ui.costDetails)}
+    ${action('openStore', proto ? (api ? ui.editLogic2 : ui.dataLogs) : ui.componentCode)}
+    ${action('backBelts', ui.backToCanvas2, true)}</div>`
   );
   $('fleetBill').onclick = window.economy.open;
   const info = $('scaleHint'),
@@ -181,12 +199,12 @@ function serverFleet(node, state, showShard, chosen, message = '') {
         : count +
           ' → ' +
           next +
-          ' 台 · ' +
+          ` ${ui.servers4} ` +
           (state
-            ? '应用后重新压测，停在当前秒。'
+            ? ui.rerunLoadTestAfterApplyingPaused
             : sql
-            ? '将重新计算分区路由。'
-            : '后续请求使用新配置。');
+            ? ui.partitionRoutingWillBeRecalculated
+            : ui.subsequentRequestsUseNewConfig);
     info.textContent += (info.textContent ? '　' : '') + window.economy.preview(node, next);
   }
   countInput.onchange = sync;
@@ -223,10 +241,10 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       rows,
       direct ? projectJournal() : null,
       direct
-        ? '仅显示本机日志。点击请求编号可跨机器追踪，返回后恢复本机视图。'
+        ? ui.showOnlyLocalLogsClickRequest
         : state
-        ? '按本机实际分流汇总至当前秒。HTTP 状态来自代码样本，失败数包含模型超时。'
-        : '流量挑战按秒采集本机摘要。启动挑战后会更新日志。'
+        ? ui.perServerTotalsThroughTheSelected
+        : ui.collectPerSecondSummariesOfThis
     );
   }
   document
@@ -243,7 +261,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     if (processing) return;
     const next = +countInput.value;
     const trial = structuredClone(graph);
-    const msg = name + ' 已调整为 ' + next + ' 台';
+    const msg = name + ` ${ui.scaledTo} ` + next + ` ${ui.servers5}`;
     try {
       trafficModel.resize(
         trial.nodes.find((n) => n.id === id),
@@ -252,10 +270,10 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       if (!proto) simulate(trial, currentSample(), waveId);
       checkpoint();
       trafficModel.resize(node, next);
-      if (proto) appendRecord(id, 'SCALE', count + ' → ' + next + ' 台');
+      if (proto) appendRecord(id, 'SCALE', count + ' → ' + next + ` ${ui.servers5}`);
       commit(msg);
       if (state) {
-        info.textContent = '正在使用新配置重新压测…';
+        info.textContent = ui.rerunningLoadTestWithNewConfiguration;
         $('scaleApply').disabled = true;
         const result = await runBenchmark(state.result.config, state.result.setup);
         if (!info.isConnected || !$('modal').open) return;
@@ -265,7 +283,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
         window.belts.inspect(node);
         $('scaleHint').textContent =
           msg +
-          ' · 同秒成功率 ' +
+          ` ${ui.successAtThisSecond} ` +
           metric(current.success) +
           '% → ' +
           metric(result.phases[state.index].success) +
@@ -275,7 +293,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     } catch (err) {
       if (!info.isConnected) return;
       if (trafficModel.sizeOf(node) !== count)
-        serverFleet(node, null, showShard, 0, msg + '，重测失败 · ' + err.message);
+        serverFleet(node, null, showShard, 0, msg + `${ui.retestFailed} ` + err.message);
       else info.textContent = err.message;
     }
   };
@@ -287,7 +305,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   };
   if ($('hostSend')) {
     const r = endpoint().api === id ? endpoint() : graph.routes.find((t) => t.api === id);
-    $('hostSend').title = r.method + ' ' + r.path + ' · 按控制台次数发送，会写入原型数据';
+    $('hostSend').title = r.method + ' ' + r.path + ` ${ui.usesTheConsoleRepeatCountAnd}`;
     $('hostSend').onclick = async () => {
       if (processing) return;
       if (r.api !== endpoint().api) {
@@ -303,7 +321,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
         showShard,
         latest?.machine ?? selected,
         latest
-          ? '最近请求 ' + latest.trace + ' → ' + prefix + pad(latest.machine + 1)
+          ? `${ui.recentRequests} ` + latest.trace + ' → ' + prefix + pad(latest.machine + 1)
           : $('response').textContent
       );
     };

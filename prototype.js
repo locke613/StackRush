@@ -1,7 +1,7 @@
 'use strict';
-const projectRegistry = load('projectsV1', [{ id: 'demo', title: '短链接服务' }]);
+const projectRegistry = load('projectsV1', [{ id: 'demo', title: ui.urlShortener }]);
 if (!projectRegistry.some((p) => p.id === 'snapshots'))
-  projectRegistry.push({ id: 'snapshots', title: '快照提交', domain: 0, snapshot: true });
+  projectRegistry.push({ id: 'snapshots', title: ui.snapshotCommits, domain: 0, snapshot: true });
 let activeProject,
   storeState,
   sqlViews,
@@ -272,7 +272,7 @@ function writeLocal(key, value) {
     volatileStorage.delete(key);
   } catch {
     volatileStorage.set(key, data);
-    toast('本地存储不可用或已满，当前修改仅在本页保留');
+    toast(ui.localStorageUnavailableOrFullChanges);
   }
 }
 function persistProject() {
@@ -307,7 +307,7 @@ function useProject(project) {
   panX = panY = 0;
   zoom = 1;
   activeEndpoint = graph.routes[0].id;
-  $('level').textContent = project.title;
+  $('level').textContent = projectTitle(project);
   setMode(null);
   persistProject();
   rebuild();
@@ -351,21 +351,22 @@ function protoReadings() {
       n = findNode(id);
     if (!n) return;
     if (!id) {
-      b.querySelector('.userload').textContent = 'JSON 请求';
+      b.querySelector('.userload').textContent = ui.jsonRequest;
       return;
     }
     const count = n.type === 'api' ? +(latest?.api === id) : frames.filter((t) => t.id === id).length;
     b.querySelector('.percent-badge').textContent = n.offline
-      ? '离线'
+      ? ui.offline
       : count
-      ? count + ' 次'
+      ? count + ` ${ui.fragment2}`
       : n.type === 'api'
       ? { python: 'Py', java: 'Java', js: 'JS' }[
           (endpoint().api === id ? endpoint() : graph.routes.find((r) => r.api === id))?.language || 'js'
         ]
       : '#' + id;
     b.classList.toggle('down', !!n.offline);
-    b.title = (n.alias || 'API #' + id) + ' · ' + trafficModel.sizeOf(n) + ' 台机器 · 查看健康与日志';
+    b.title =
+      (n.alias || 'API #' + id) + ' · ' + trafficModel.sizeOf(n) + ` ${ui.serversViewHealthAndLogs}`;
   });
   document.querySelectorAll('[data-edge]').forEach((g) => {
     const [a, b] = g.dataset.edge.split('-').map(Number);
@@ -392,7 +393,7 @@ function prototypeCanLink(a, b) {
 function addPrototype(type, loc) {
   const api = endpoint().api;
   const pos = position(loc?.x ?? (type === 'api' ? 32 : 89), loc?.y ?? (type === 'api' ? 24 : 50));
-  if (!pos) return toast('画布空间不足，先移除其他组件');
+  if (!pos) return toast(ui.removeAnotherComponentToMakeRoom);
   checkpoint();
   const id = Math.max(graph.nextId, ...Object.keys(storeState.stores).map((k) => Number(k) + 1));
   graph.nextId = id + 1;
@@ -414,23 +415,23 @@ function addPrototype(type, loc) {
     graph.edges.push([0, id]);
   } else if (!loc) graph.edges.push([api, id]);
   latest = null;
-  commit(parts[type][0] + (loc && kind ? ' 已添加，请从 API 连线' : ' 已连接'));
+  commit(parts[type][0] + (loc && kind ? ` ${ui.addedConnectItFromAnApi}` : ` ${ui.connected3}`));
 }
 function prototypeEdge(a, b) {
   const target = findNode(b);
   openDialog(
-    '连接详情',
+    ui.connection,
     '<p>' +
       esc(
         a
           ? adapters[findNode(a).type] === 'redis'
-            ? '读穿缓存 · getOrLoad 未命中时向 ' + target.alias + ' 查询并回填。普通 get 不会查库。'
-            : 'API #' + a + ' 可以使用 ' + target.alias + '。断开后，引用它的代码将报错。'
-          : '用户可以请求 API #' + b + '。断开后，此 API 将不可达。'
+            ? `${ui.readThroughOnAMissGetorload} ` + target.alias + ` ${ui.andFillsTheCachePlainGet}`
+            : 'API #' + a + ` ${ui.canCall} ` + target.alias + ui.disconnectingBreaksCallsToThisInstance
+          : ui.usersCanReachApi + b + ui.disconnectingMakesItUnreachable
       ) +
       '</p><div class="row">' +
-      action('unlink', '断开连接') +
-      action('done', '返回', true) +
+      action('unlink', ui.disconnect2) +
+      action('done', ui.reply, true) +
       '</div>',
     {
       unlink: () => {
@@ -438,7 +439,7 @@ function prototypeEdge(a, b) {
         graph.edges = graph.edges.filter((e) => e[0] !== a || e[1] !== b);
         latest = null;
         closeDialog();
-        commit('连接已断开');
+        commit(ui.disconnected2);
       },
       done: closeDialog,
     }
@@ -461,17 +462,18 @@ function prototypeNode(node) {
   inspectStore(node.id);
 }
 function deleteInstance(n) {
-  if (n.type === 'api' && !graph.routes.some((r) => r.api !== n.id)) return toast('请保留一个 API 服务');
+  if (n.type === 'api' && !graph.routes.some((r) => r.api !== n.id))
+    return toast(ui.keepAtLeastOneApiServer);
   checkpoint();
   graph.nodes = graph.nodes.filter((t) => t !== n);
   graph.edges = graph.edges.filter((e) => !e.includes(n.id));
   graph.routes = graph.routes.filter((r) => r.api !== n.id);
   latest = null;
   closeDialog();
-  commit('已移除组件，可撤销');
+  commit(ui.componentRemovedUndoIsAvailable);
 }
 function runWorker(task) {
-  if (processing) return Promise.reject(Error('请等待上次执行完成'));
+  if (processing) return Promise.reject(Error(ui.waitForThePreviousRunTo));
   processing = true;
   document.body.classList.add('busy');
   $('send').disabled = true;
@@ -498,7 +500,9 @@ function runWorker(task) {
             ';',
             '\n(',
             sandboxWorker.toString(),
-            ')();',
+            ')(',
+            JSON.stringify(ui),
+            ');',
           ],
           { type: 'text/javascript' }
         )
@@ -507,7 +511,7 @@ function runWorker(task) {
       URL.revokeObjectURL(url);
     }
     const timeout = setTimeout(
-      () => abort('执行超时，本轮数据未保存'),
+      () => abort(ui.executionTimedOutChangesWereDiscarded),
       task.language === 'python' || task.steps?.some((s) => s.language === 'python') ? 18000 : 6000
     );
     function abort(msg) {
@@ -516,23 +520,25 @@ function runWorker(task) {
       worker = null;
       reject(Error(msg));
     }
-    worker.onerror = (e) => abort(e.message || '运行环境无法启动');
+    worker.onerror = (e) => abort(e.message || ui.runtimeFailedToStart);
     worker.onmessage = ({ data }) => {
       clearTimeout(timeout);
       if (data.error) {
         if (task.cmd === 'sql') appendRecord(task.node, 'SQL', task.sql + ' · ' + data.error, 'ERROR');
         return reject(Error(data.error));
       }
-      if (!proto || current !== graph || project !== activeProject) return reject(Error('项目已切换'));
+      if (!proto || current !== graph || project !== activeProject)
+        return reject(Error(ui.projectChanged));
       if (task.cmd === 'test') return resolve(data);
       storeState = data.state;
       sqlViews = data.views;
       for (const e of data.audit)
         if (e.idx == null) appendRecord(e.id, e.op, e.detail, e.level, { time: e.time });
       if (task.cmd === 'sql')
-        appendRecord(task.node, 'SQL', task.sql + ' · ' + data.responses[0].body.length + ' 行结果');
-      if (task.cmd === 'remove') appendRecord(task.node, 'DELETE', task.key + ' · 手动删除', 'WARN');
-      if (task.cmd === 'reset') appendRecord(task.node, 'RESET', '实例数据已重置', 'WARN');
+        appendRecord(task.node, 'SQL', task.sql + ' · ' + data.responses[0].body.length + ` ${ui.rows}`);
+      if (task.cmd === 'remove')
+        appendRecord(task.node, 'DELETE', task.key + ` ${ui.manualDelete}`, 'WARN');
+      if (task.cmd === 'reset') appendRecord(task.node, 'RESET', ui.instanceDataReset, 'WARN');
       writeLocal('state-' + project.id, storeState);
       protoReadings();
       resolve(data);
@@ -552,7 +558,7 @@ function reqList(text, repeat) {
     list.length * repeat > 50 ||
     list.some((r) => !r || typeof r !== 'object' || Array.isArray(r))
   )
-    throw Error('请输入 JSON 对象或数组，单次最多 50 个请求');
+    throw Error(ui.enterAJsonObjectOrArray);
   return Array.from({ length: repeat }, () => list).flat();
 }
 async function sendRequest() {
@@ -560,7 +566,7 @@ async function sendRequest() {
   try {
     const r = endpoint(),
       requests = reqList($('payload').value, +$('repeat').value);
-    if (!graph.edges.some(([a, b]) => a === 0 && b === r.api)) throw Error('用户未连接到当前 API');
+    if (!graph.edges.some(([a, b]) => a === 0 && b === r.api)) throw Error(ui.connectTheClientToThisApi);
     r.input = $('payload').value;
     persistProject();
     const { responses, traces, audit } = await runWorker({
@@ -587,8 +593,8 @@ async function sendRequest() {
   } catch (e) {
     latest = null;
     $('response').textContent = e.message;
-    $('statusLine').textContent = '未执行';
-    $('calls').textContent = '检查请求参数和连线';
+    $('statusLine').textContent = ui.notRun;
+    $('calls').textContent = ui.checkParametersAndConnections;
     protoReadings();
   }
 }
@@ -601,16 +607,16 @@ function drawResults() {
       esc(out.status) +
       '</b> · ' +
       metric(out.ms) +
-      ' ms 模拟'
-    : '尚未发送';
-  $('response').textContent = out ? out.error || json(out.body ?? null) : '发送一次请求，查看返回值。';
+      ` ${ui.msSimulated}`
+    : ui.ready2;
+  $('response').textContent = out ? out.error || json(out.body ?? null) : ui.sendARequestToSeeThe;
   $('calls').innerHTML = !out
     ? '<div class="empty">' +
       (activeProject.snapshot
-        ? '先发 PUT 提交快照，再发 GET 查看当前版本。<br>运行场景测试，观察过期写入如何被拒绝。'
+        ? `${ui.sendPutToCommitASnapshot}<br>${ui.runTestsToSeeStaleWrites}`
         : endpoint().recipe?.pattern === 'cache'
-        ? '首次请求会查询数据库并写入缓存。<br>再发一次，看看哪些调用消失了。'
-        : '发送请求后，这里会显示每次调用的参数和结果。') +
+        ? `${ui.theFirstRequestReadsTheDatabase}<br>${ui.sendItAgainWhichCallsDisappear}`
+        : ui.sendARequestToInspectCalls) +
       '</div>'
     : latest.traces.length
     ? latest.traces
@@ -621,35 +627,35 @@ function drawResults() {
             )}</b><small class="${t.error || t.loaderError ? 'red' : t.hit ? 'green' : ''}">${
               t.loaderError
                 ? t.tripped
-                  ? '触发熔断'
-                  : '回源失败'
+                  ? ui.tripped
+                  : ui.originError
                 : t.error
-                ? t.error === '回源熔断中'
-                  ? '熔断'
-                  : '错误'
+                ? t.error === ui.circuitOpen
+                  ? ui.open
+                  : ui.error3
                 : t.negative
                 ? t.fill
-                  ? '缓存空值'
-                  : '负命中'
+                  ? ui.cachedMiss
+                  : ui.negHit
                 : t.fill
-                ? '回填'
+                ? ui.fill
                 : t.origin
                 ? t.hit
-                  ? '回源'
-                  : '无记录'
+                  ? ui.origin2
+                  : ui.noRow
                 : t.hit === undefined
                 ? t.ms + ' ms'
                 : t.hit
-                ? '命中'
-                : '未命中'
+                ? ui.hit2
+                : ui.miss
             }</small></button>`
         )
         .join('')
-    : '<div class="empty">没有调用下游服务</div>';
+    : `<div class="empty">${ui.noDownstreamCalls}</div>`;
   document
     .querySelectorAll('[data-call]')
     .forEach((b) => (b.onclick = () => historyView(latest, +b.dataset.call)));
-  $('allCalls').textContent = '历史 ' + events.length + ' ›';
+  $('allCalls').textContent = `${ui.history2} ` + events.length + ' ›';
 }
 function studio(title, html) {
   openDialog(title, html);
@@ -657,7 +663,7 @@ function studio(title, html) {
   $('modal').scrollTop = 0;
 }
 function historyView(event = latest || events[0], focus = -1) {
-  if (!event) return toast('先发送一个请求');
+  if (!event) return toast(ui.sendARequestFirst);
   const rows = events
     .map(
       (e, i) =>
@@ -675,21 +681,24 @@ function historyView(event = latest || events[0], focus = -1) {
     )
     .join('');
   studio(
-    '请求历史 · ' +
+    `${ui.requestHistory} ` +
       esc(event.trace || '') +
       ' · ' +
       langNames[event.language || 'js'] +
-      ' · 最近 100 次',
+      ` ${ui.last100}`,
     `<div class="historyGrid"><div>${rows}</div><div><b>${esc(event.path)}</b><pre>${esc(
       json(event.input)
-    )}</pre>${list}<pre>${esc(json(event.out))}</pre>${action('loadRequest', '载入请求')}</div></div>`
+    )}</pre>${list}<pre>${esc(json(event.out))}</pre>${action(
+      'loadRequest',
+      ui.loadRequest
+    )}</div></div>`
   );
   document
     .querySelectorAll('[data-event]')
     .forEach((b) => (b.onclick = () => historyView(events[+b.dataset.event])));
   $('loadRequest').onclick = () => {
     const r = graph.routes.find((r) => r.api === event.api && event.path === r.method + ' ' + r.path);
-    if (!r) return toast('原接口已删除或更名');
+    if (!r) return toast(ui.originalEndpointRemovedOrRenamed);
     activeEndpoint = r.id;
     r.input = json(event.input);
     latest = null;
@@ -720,7 +729,7 @@ $('allCalls').onclick = () => historyView();
 async function advanceClock(seconds) {
   try {
     await runWorker({ cmd: 'step', seconds });
-    toast('虚拟时间已推进 ' + seconds + ' 秒');
+    toast(`${ui.advancedBy} ` + seconds + ` ${ui.s}`);
   } catch (e) {
     toast(e.message);
   }
@@ -728,8 +737,8 @@ async function advanceClock(seconds) {
 $('forward').onclick = () => advanceClock(60);
 $('timeMore').onclick = () =>
   openDialog(
-    '推进虚拟时间',
-    '<p>空闲时计时暂停。每次调用和手动推进时间都会影响 TTL。</p><div class="row">' +
+    ui.advanceVirtualTime,
+    `<p>${ui.theClockPausesWhenIdleCalls}</p><div class="row">` +
       [1, 10, 300, 3600].map((s) => action('time' + s, '+' + s + 's')).join('') +
       '</div>',
     Object.fromEntries(
@@ -743,16 +752,16 @@ $('timeMore').onclick = () =>
     )
   );
 const recipes = {
-  cache: '旁路缓存 · API 查库并回填',
-  through: '读穿缓存 · Redis 回源 MySQL',
-  sql: '只查 SQL 数据库',
-  write: '更新数据库并删除缓存',
-  set: '将请求写入 Redis',
-  limit: 'Redis 计数限流',
-  event: '发布 Kafka 消息',
-  object: '写入并读取 S3',
-  cas: 'etcd 条件更新',
-  custom: '自定义返回',
+  cache: ui.cacheAsideApiLoadsFromSql,
+  through: ui.readThroughRedisLoadsFromMysql,
+  sql: ui.sqlLookupOnly,
+  write: ui.updateSqlAndInvalidateCache,
+  set: ui.storeRequestInRedis,
+  limit: ui.redisRateLimiter,
+  event: ui.publishToKafka,
+  object: ui.writeAndReadS3,
+  cas: ui.conditionalEtcdUpdate,
+  custom: ui.customResponse,
 };
 const patternServices = {
   cache: ['redis', 'mysql'],
@@ -790,42 +799,61 @@ function changePattern(c, pattern, d) {
   if (pattern === 'set' && c.pattern !== 'set') next.value = '*';
   return next;
 }
+function ruleExample(d) {
+  return ui.cacheRuleExample.replace('{key}', d.key).replace('{value}', d.payload);
+}
 function parseIntent(text, d, c, requestFields) {
   const intent = text.trim().toLowerCase();
-  if (!intent) throw Error('先输入一句需求');
+  if (!intent) throw Error(ui.enterARequirementFirst);
   const pattern = [
-    [/限流|rate limit/, 'limit'],
-    [/kafka|消息/, 'event'],
-    [/s3|对象存储/, 'object'],
-    [/etcd|条件更新/, 'cas'],
-    [/更新.*(库|sql)|删除缓存/, 'write'],
-    [/仅查|只查|不缓存|不用缓存/, 'sql'],
-    [/写入redis|写入 *redis|存入 *redis/, 'set'],
-    [/读穿|回源|read.through/, 'through'],
-    [/缓存|cache/, 'cache'],
+    [/限流|レート制限|流量制限|rate[ -]?limit/, 'limit'],
+    [/kafka|消息|メッセージ/, 'event'],
+    [/s3|对象存储|オブジェクトストレージ|object storage/, 'object'],
+    [/etcd|条件更新|条件付き更新/, 'cas'],
+    [
+      /更新.*(库|sql)|削除.*キャッシュ|キャッシュ.*削除|削除.*db|db.*更新|删除缓存|update.*(sql|db|database)|invalidate/,
+      'write',
+    ],
+    [
+      /仅查|只查|不缓存|不用缓存|sql only|only sql|no cach|without cach|sql のみ|sqlのみ|キャッシュなし/,
+      'sql',
+    ],
+    [/写入 *redis|存入 *redis|(?:store|save|write|set).*redis|redis.*(?:書き込|保存)/, 'set'],
+    [/读穿|リードスルー|read[ -]?through|自动回源/, 'through'],
+    [/缓存|cache|キャッシュ/, 'cache'],
   ].find(([re]) => re.test(intent))?.[1];
-  if (!pattern) throw Error('未匹配本地规则。可尝试“按 ' + d.key + ' 缓存 ' + d.payload + ' 10 分钟”');
+  if (!pattern) throw Error(ui.noRuleMatch + ruleExample(d));
   const next = changePattern(c, pattern, d);
-  const max = intent.match(/(\d+)\s*次/);
+  const max = intent.match(/(\d+)\s*(?:次|回|requests?|times?|calls?)/);
   if (max && pattern === 'limit') next.limit = +max[1];
-  const hit = intent.match(/(\d+)\s*(小时|分钟|秒|hours?|minutes?|seconds?|h\b|m\b|s\b)/);
-  if (hit) next.ttl = +hit[1] * (/小时|^h/.test(hit[2]) ? 3600 : /分钟|^m/.test(hit[2]) ? 60 : 1);
-  const k = intent.match(/(?:按|使用|用|by )\s*([a-z_]\w*)/);
-  const choices = patternServices[pattern].includes('mysql') ? d.fields : requestFields;
+  const hit = intent.match(/(\d+)\s*(小时|分钟|時間|分|秒|hours?|minutes?|seconds?|h\b|m\b|s\b)/);
+  if (hit)
+    next.ttl = +hit[1] * (/小时|時間|^h/.test(hit[2]) ? 3600 : /分钟|分|^m/.test(hit[2]) ? 60 : 1);
+  const k =
+    intent.match(/(?:按|使用|用|キー\s*[=:：]?|by |using |key[ =:]+)\s*([a-z_]\w*)/) ||
+    intent.match(/([a-z_]\w*)\s*(?:で|ごとに|をキーに)/);
+  const choices =
+    pattern === 'through' || patternServices[pattern].includes('mysql') ? d.fields : requestFields;
   if (k) {
     next.key = choices.find((f) => f.toLowerCase() === k[1]);
-    if (!next.key) throw Error('未找到字段 ' + k[1] + '，请检查请求或表结构');
+    if (!next.key) throw Error(`${ui.unknownField} ` + k[1] + ui.checkTheRequestOrSchema);
   }
-  if (/整行|所有字段|整个|全部字段/.test(intent)) next.value = '*';
+  if (
+    /整行|所有字段|整个|全部字段|whole row|entire row|full row|all fields|行全体|全フィールド/.test(
+      intent
+    )
+  )
+    next.value = '*';
   else {
     const found = choices.find(
       (f) => intent.split(/[^a-z_0-9]+/).includes(f.toLowerCase()) && f !== next.key
     );
     if (found) next.value = found;
   }
-  const pref = intent.match(/前缀\s*[为是]?\s*([a-z0-9_\-]+:?)/);
+  const pref = intent.match(/(?:前缀|prefix|プレフィックス|接頭辞)\s*[为是:=：]?\s*([a-z0-9_\-]+:?)/);
   if (pref) next.prefix = pref[1];
-  if (/降级|回源/.test(intent)) next.fallback = !/不降级|不回源/.test(intent);
+  if (/降级|回源|fallback|フォールバック/.test(intent))
+    next.fallback = !/不降级|不回源|no fallback|フォールバックなし/.test(intent);
   return next;
 }
 function editRoute(create = false) {
@@ -854,7 +882,9 @@ function editRoute(create = false) {
   function originHint(c, services) {
     const n = services.find((s) => s.alias === (c.clients.redis || 'redis'));
     const db = findNode(n?.origin) || availableOrigin();
-    return db ? (n?.origin ? '回源至 ' : '保存时自动连接 ') + esc(db.alias) : '请先连线 Redis → MySQL';
+    return db
+      ? (n?.origin ? `${ui.origin3} ` : `${ui.connectOnSave} `) + esc(db.alias)
+      : ui.connectRedisMysqlFirst;
   }
   function availableOrigin() {
     const dbs = graph.nodes.filter((n) => adapters[n.type] === 'mysql');
@@ -872,57 +902,63 @@ function editRoute(create = false) {
   ];
   c.clients = { ...c.clients };
   studio(
-    icon('code') + ' 接口逻辑 · API #' + r.api,
+    icon('code') + ` ${ui.endpointLogicApi}` + r.api,
     `
-   ${logTabs('接口逻辑')}<div id="detailView"><div class="routeHead"><select id="verb">${selectOpts(
+   ${logTabs(
+     ui.endpointLogic
+   )}<div id="detailView"><div class="routeHead"><select id="verb">${selectOpts(
       ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       r.method
-    )}</select><input id="path" placeholder="/links/:slug" aria-label="接口路径" value="${esc(
+    )}</select><input id="path" placeholder="/links/:slug" aria-label="${ui.endpointPath}" value="${esc(
       r.path
-    )}"><button id="apiWire">${icon('link', 15)}连接服务</button></div>
+    )}"><button id="apiWire">${icon('link', 15)}${ui.connectService}</button></div>
    <div class="builder">
-    <section><div class="row"><b>逻辑模板</b><span class="sub">可选</span></div>
-     <select id="pattern" aria-label="业务逻辑模板">${selectOpts(
-       Object.entries(recipes),
-       c.pattern
-     )}</select>
+    <section><div class="row"><b>${ui.template}</b><span class="sub">${ui.optional}</span></div>
+     <select id="pattern" aria-label="${ui.logicTemplate}">${selectOpts(
+      Object.entries(recipes),
+      c.pattern
+    )}</select>
      <div id="fields"></div>
-     <details id="intents"><summary>用一句话填表 · 本地规则</summary>
-       <textarea id="intent" placeholder="按 ${d.key} 缓存 ${d.payload} 10 分钟"></textarea>
-       <button id="parse" class="secondary">解析为配置</button>
-       <small>识别缓存、只查库、限流、Kafka、S3、etcd 等模板。请核对生成的逻辑。</small>
+     <details id="intents"><summary>${ui.describeARuleOffline}</summary>
+       <textarea id="intent" placeholder="${esc(ruleExample(d))}"></textarea>
+       <button id="parse" class="secondary">${ui.applyRule}</button>
+       <small>${ui.tryCacheSqlRateLimitKafka}</small>
      </details>
-     <div class="serviceList"><b>已连接服务</b><div>${
-       connected
-         .map(
-           (t) =>
-             `<button data-doc="${t.id}"><img src="${sprite(t.type)}">${esc(t.alias)}${
-               t.offline ? ' · 离线' : ''
-             }</button>`
-         )
-         .join('') || '无'
-     }</div><div id="methodList"></div></div>
+     <div class="serviceList"><b>${ui.connectedServices}</b><div>${
+      connected
+        .map(
+          (t) =>
+            `<button data-doc="${t.id}"><img src="${sprite(t.type)}">${esc(t.alias)}${
+              t.offline ? ` ${ui.offline2}` : ''
+            }</button>`
+        )
+        .join('') || ui.none
+    }</div><div id="methodList"></div></div>
     </section>
-    <section><div class="row"><select id="language" aria-label="编程语言">${selectOpts(
+    <section><div class="row"><select id="language" aria-label="${ui.programmingLanguage}">${selectOpts(
       Object.entries(langNames),
       language
     )}</select><small id="editorMode"></small></div>
-     <textarea id="logic" aria-label="接口代码" spellcheck="false"></textarea>
+     <textarea id="logic" aria-label="${ui.handler}" spellcheck="false"></textarea>
      <div class="notes" id="languageHelp"></div>
-     <details id="moduleEditor"><summary>共享模块 · 同语言的接口可用</summary>
-       <p>这里的函数和对象在每次请求开始时定义。各接口只能使用自己的连线。保存后对当前项目中相同语言的接口生效。</p>
-       <div id="moduleShelf"></div><textarea id="library" aria-label="项目共享代码" spellcheck="false" placeholder="function findUser(id) { return redis.get('user:' + id) }"></textarea>
+     <details id="moduleEditor"><summary>${ui.sharedModuleSameLanguageOnly}</summary>
+       <p>${ui.functionsAndObjectsAreInitializedOn}</p>
+       <div id="moduleShelf"></div><textarea id="library" aria-label="${
+         ui.projectLibrary
+       }" spellcheck="false" placeholder="function findUser(id) { return redis.get('user:' + id) }"></textarea>
      </details>
-     <details><summary>函数与限制</summary><p>支持 reply(状态码, 内容)、redirectTo(url)、notFound()、now()、sleep(ms)。query 返回首行，all 返回数组，run 返回 changes。Redis 的 ttl 单位为秒。每个请求独立执行，跨请求数据请存入服务。无网络和 DOM。</p></details>
+     <details><summary>${ui.functionsAndLimits}</summary><p>${
+      ui.useReplyStatusBodyRedirecttoUrl
+    }</p></details>
     </section>
    </div>
    <div class="studiofoot"><span id="feedback" role="status"></span>${
-     !create && graph.routes.some((t) => t.api !== r.api) ? action('dropApi', '移除 API') : ''
+     !create && graph.routes.some((t) => t.api !== r.api) ? action('dropApi', ui.removeApi) : ''
    }${
       !create && graph.routes.filter((t) => t.api === r.api).length > 1
-        ? action('dropRoute', '删除接口')
+        ? action('dropRoute', ui.deleteEndpoint)
         : ''
-    }${action('saveHandler', '保存')}${action('saveAndSend', '保存并发送', true)}</div></div>`
+    }${action('saveHandler', ui.save)}${action('saveAndSend', ui.saveSend, true)}</div></div>`
   );
   $('logic').value = code;
   $('library').value = libraries[language];
@@ -930,10 +966,9 @@ function editRoute(create = false) {
   function languageHelp() {
     moduleShelf(language);
     $('languageHelp').textContent = {
-      js: '填写 async 函数体，req 是输入 JSON。可使用 await 和 console.log()。SQL 由 SQLite 执行。',
-      python:
-        '填写 Python 函数体。req 是字典，服务同步调用。用 print() 输出日志，删除键用 redis.delete()。Skulpt 支持部分 Python 3 和标准库。',
-      java: '填写 Java 方法体，req.get("字段") 读取输入。支持 var、Map.of、List.of、分支、循环和 try/catch。用 System.out.println() 写日志。仅支持 Java 子集，未运行 JVM 或静态类型检查。',
+      js: ui.enterAnAsyncFunctionBodyReq,
+      python: ui.enterAPythonFunctionBodyReq,
+      java: `${ui.enterAJavaMethodBodyRead}"${ui.field}"${ui.useVarMapOfListOf}`,
     }[language];
     $('library').placeholder = {
       js: 'function twice(x) { return 2*x; }',
@@ -983,10 +1018,10 @@ function editRoute(create = false) {
       }
       const line = (e.loc?.line || 2) - 1;
       tell(
-        (line <= start ? '共享模块' : '接口') +
-          '语法错误 · 第 ' +
+        (line <= start ? ui.sharedModule : ui.endpoint) +
+          `${ui.syntaxErrorLine} ` +
           Math.max(1, line <= start ? line : line - start) +
-          ' 行 · ' +
+          ` ${ui.fragment3} ` +
           e.message.split(' (')[0],
         true
       );
@@ -994,7 +1029,7 @@ function editRoute(create = false) {
     }
   }
   function reflect() {
-    $('editorMode').textContent = generated ? '模板同步' : '手写代码';
+    $('editorMode').textContent = generated ? ui.linkedToTemplate : ui.customCode;
     if (!validate()) return;
     const used = [...$('logic').value.matchAll(/\b(redis|mysql|s3|etcd|kafka|cdn)(?:_\d+)?(?=\.)/g)].map(
       (m) => m[0]
@@ -1004,10 +1039,10 @@ function editRoute(create = false) {
     );
     tell(
       missing.length
-        ? '尚未连接 ' + missing.join('、') + '，调用时可能失败'
+        ? `${ui.missingConnectionTo} ` + missing.join(', ') + ui.callsMayFail
         : generated
-        ? '修改左侧配置会同步生成代码'
-        : '手写代码已保留，点击生成才会替换',
+        ? ui.formChangesUpdateTheGeneratedCode
+        : ui.yourCodeStaysIntactUntilYou,
       !!missing.length
     );
   }
@@ -1029,7 +1064,7 @@ function editRoute(create = false) {
         return (
           '<label>' +
           kind +
-          ' 实例<select data-client="' +
+          ` ${ui.instance}<select data-client="` +
           kind +
           '">' +
           selectOpts(names, current) +
@@ -1040,31 +1075,38 @@ function editRoute(create = false) {
     $('fields').innerHTML = `<div class="configFields">
      ${
        c.pattern !== 'custom'
-         ? '<label>查找字段<select id="keyField">' + selectOpts(keys, c.key) + '</select></label>'
+         ? `<label>${ui.lookupField}<select id="keyField">` +
+           selectOpts(keys, c.key) +
+           '</select></label>'
          : ''
      }
      ${
        showValue
-         ? '<label>返回 / 缓存 Value<select id="valueField">' +
-           selectOpts([...keys, ['*', c.pattern === 'set' ? '整个请求 JSON' : '整行 JSON']], c.value) +
+         ? `<label>${ui.returnCacheValue}<select id="valueField">` +
+           selectOpts(
+             [...keys, ['*', c.pattern === 'set' ? ui.fullRequestJson : ui.fullRowJson]],
+             c.value
+           ) +
            '</select></label>'
          : ''
      }
      ${
        ['sql', 'custom', 'event'].includes(c.pattern)
          ? ''
-         : '<label>Key 前缀<input id="prefix" value="' + esc(c.prefix) + '" maxlength="80"></label>'
+         : `<label>${ui.keyPrefix}<input id="prefix" value="` +
+           esc(c.prefix) +
+           '" maxlength="80"></label>'
      }
      ${
        showTTL
-         ? '<label>TTL（秒）<input id="ttl" type="number" min="1" max="31536000" value="' +
+         ? `<label>${ui.ttlS}<input id="ttl" type="number" min="1" max="31536000" value="` +
            c.ttl +
            '"></label>'
          : ''
      }
      ${
        c.pattern === 'limit'
-         ? '<label>最多请求数<input type="number" min="1" id="limitCount" value="' +
+         ? `<label>${ui.requestLimit}<input type="number" min="1" id="limitCount" value="` +
            (c.limit ?? 5) +
            '"></label>'
          : ''
@@ -1072,8 +1114,8 @@ function editRoute(create = false) {
      ${clientFields}
      ${
        c.pattern === 'through'
-         ? numberField('空值 TTL（秒）', 'negativeTTL', c.negativeTTL ?? 10, 0, 31536000) +
-           numberField('熔断（秒）', 'cooldown', c.cooldown ?? 2, 0, 31536000)
+         ? numberField(ui.negativeTtlS, 'negativeTTL', c.negativeTTL ?? 10, 0, 31536000) +
+           numberField(ui.cooldownS, 'cooldown', c.cooldown ?? 2, 0, 31536000)
          : ''
      }
     </div>
@@ -1081,10 +1123,12 @@ function editRoute(create = false) {
       c.pattern === 'cache'
         ? '<label class="toggle"><input type="checkbox" id="fallback" ' +
           (c.fallback ? 'checked' : '') +
-          '> Redis 出错时回源</label>'
+          `> ${ui.fallBackToSqlIfRedis}</label>`
         : ''
     }
-    <div id="flow"></div><button data-small id="generate" class="secondary">用模板替换代码</button>`;
+    <div id="flow"></div><button data-small id="generate" class="secondary">${
+      ui.replaceCodeWithTemplate
+    }</button>`;
     const sync = () => {
       if ($('keyField')) c.key = $('keyField').value;
       if ($('valueField')) c.value = $('valueField').value;
@@ -1106,14 +1150,14 @@ function editRoute(create = false) {
           through:
             'GET ' +
             esc(example) +
-            ' → 未命中 → 缓存层查库并回填。连续失败 2 次熔断，填 0 关闭对应保护。<br>' +
+            ` ${ui.missFetchAndFillTwoConsecutive}<br>` +
             originHint(c, connected),
-          cache: 'GET ' + esc(example) + '<br>未命中 → SQL → SET · ' + c.ttl + 's',
+          cache: 'GET ' + esc(example) + `<br>${ui.missSqlSet} ` + c.ttl + 's',
           write: 'UPDATE → DEL ' + esc(example),
           sql: 'SELECT · ' + esc(d.table),
-          limit: '计数 → ' + c.ttl + ' 秒内最多 ' + c.limit + ' 次',
+          limit: `${ui.count} ` + c.ttl + ` ${ui.sLimit} ` + c.limit + ` ${ui.fragment2}`,
           set: 'SET ' + esc(example) + ' · ' + c.ttl + 's',
-          custom: '直接返回输入 JSON',
+          custom: ui.returnTheInputJson,
         }[c.pattern] || esc(recipes[c.pattern]);
       refreshCode();
     };
@@ -1202,17 +1246,17 @@ function editRoute(create = false) {
       ['cache', 'through', 'set', 'limit'].includes(c.pattern) &&
       (!Number.isFinite(c.ttl) || c.ttl <= 0 || c.ttl > 31536000)
     ) {
-      tell('TTL 需要在 1 到 31536000 秒之间', true);
+      tell(ui.ttlMustBe131536000Seconds, true);
       return false;
     }
     if (generated && c.pattern === 'limit' && (!Number.isSafeInteger(c.limit) || c.limit < 1)) {
-      tell('请求数需要是正整数', true);
+      tell(ui.enterAPositiveRequestCount, true);
       return false;
     }
     const path = $('path').value.trim(),
       method = $('verb').value;
     if (!/^\/[^\s]{0,150}$/.test(path)) {
-      tell('请输入以 / 开头的路径', true);
+      tell(ui.pathsMustStartWith, true);
       return false;
     }
     if (
@@ -1220,18 +1264,18 @@ function editRoute(create = false) {
         (t) => t.id !== r.id && t.api === r.api && t.path === path && t.method === method
       )
     ) {
-      tell('同一 API 的接口名称重复', true);
+      tell(ui.duplicateEndpointOnThisApi, true);
       return false;
     }
     let link;
     if (generated && c.pattern === 'through') {
       const n = connected.find((s) => s.alias === (c.clients.redis || 'redis'));
       if (!n || (!n.origin && !availableOrigin())) {
-        tell('请先连线 API → Redis → MySQL', true);
+        tell(ui.connectApiRedisMysqlFirst, true);
         return false;
       }
       if ([c.negativeTTL, c.cooldown].some((v) => !(v >= 0 && v <= 31536000))) {
-        tell('空值 TTL 和熔断秒数应在 0 到 31536000 之间', true);
+        tell(ui.negativeTtlAndCooldownMustBe, true);
         return false;
       }
       if (!n.origin) link = [n.id, availableOrigin().id];
@@ -1255,7 +1299,7 @@ function editRoute(create = false) {
     activeEndpoint = r.id;
     latest = null;
     closeDialog();
-    commit('接口逻辑已保存');
+    commit(ui.endpointSaved);
     return true;
   }
   $('saveHandler').onclick = apply;
@@ -1272,13 +1316,13 @@ function editRoute(create = false) {
       graph.routes = graph.routes.filter((t) => t.id !== r.id);
       latest = null;
       closeDialog();
-      commit('已删除接口，可撤销');
+      commit(ui.endpointRemovedUndoIsAvailable);
     };
   fields();
 }
 async function inspectStore(id, showLogs = false) {
   const services = servicesFor();
-  if (!services.length) return toast('先添加一个服务');
+  if (!services.length) return toast(ui.addAServiceFirst);
   const node = services.find((t) => t.id === id) || services[0];
   const n = findNode(node.id);
   try {
@@ -1293,7 +1337,7 @@ async function inspectStore(id, showLogs = false) {
       (t) =>
         `<button data-inspect="${t.id}" class="${t.id === node.id ? 'on' : ''}"><img src="${sprite(
           t.type
-        )}">${esc(t.alias)}${t.offline ? ' · 离线' : ''}</button>`
+        )}">${esc(t.alias)}${t.offline ? ` ${ui.offline2}` : ''}</button>`
     )
     .join('');
   const isDb = node.kind === 'mysql';
@@ -1312,17 +1356,21 @@ async function inspectStore(id, showLogs = false) {
     .join('');
   const rows = isDb ? selection.reduce((v, t) => t.count + v, 0) : s.items.length;
   studio(
-    icon('pulse') + ' 服务数据 · ' + esc(node.alias),
+    icon('pulse') + ` ${ui.serviceData} ` + esc(node.alias),
     `
-   <div class="tabs storeTabs">${tabs}</div>${logTabs('实例数据')}<div id="detailView">
-   <div class="labmetrics">${card('累计调用', s.calls, '含失败请求')}${card(
-      isDb ? '总行数' : '当前键数',
+   <div class="tabs storeTabs">${tabs}</div>${logTabs(ui.instanceData)}<div id="detailView">
+   <div class="labmetrics">${card(ui.totalCalls, s.calls, ui.includesFailures)}${card(
+      isDb ? ui.rows2 : ui.keys,
       rows,
-      isDb ? 'SQLite 内存库' : '实例独立存储'
-    )}${card('读取命中', s.hits + s.misses ? pct(s.hits / (s.hits + s.misses)) : '—', '键读取')}${card(
-      '实例状态',
-      node.offline ? '离线' : '在线',
-      node.connected ? '当前 API 已连接' : '当前 API 未连接'
+      isDb ? ui.sqliteInMemory : ui.perInstanceStore
+    )}${card(
+      ui.hitRate,
+      s.hits + s.misses ? pct(s.hits / (s.hits + s.misses)) : '—',
+      ui.keyReads
+    )}${card(
+      ui.status,
+      node.offline ? ui.offline : ui.online,
+      node.connected ? ui.connectedToThisApi : ui.notLinkedToThisApi
     )}</div>
    <div class="storeTools">
    ${
@@ -1333,24 +1381,24 @@ async function inspectStore(id, showLogs = false) {
            selection[0]?.name
          ) +
          '</select>'
-       : '<b>数据浏览</b>'
+       : `<b>${ui.browseData}</b>`
    }
-   <input id="filterStore" placeholder="筛选键或值" aria-label="筛选键或值">
-   <button id="skip">时间 +60s</button><button id="offline" class="yellow">${
-     node.offline ? '恢复在线' : '模拟离线'
-   }</button>
+   <input id="filterStore" placeholder="${ui.filterKeysOrValues}" aria-label="${ui.filterKeysOrValues}">
+   <button id="skip">${ui.advance60S}</button><button id="offline" class="yellow">${
+      node.offline ? ui.bringOnline : ui.takeOffline
+    }</button>
    </div>
    ${knobs ? '<div class="storeTools">' + knobs + '</div>' : ''}
    <div id="storeRows"></div>
    ${
      isDb
-       ? '<details><summary>表结构与索引</summary><pre id="schema"></pre></details><details id="sqlConsole"><summary>SQL 控制台 · SQLite 方言</summary><textarea id="statement" spellcheck="false"></textarea><button id="executeSql" class="secondary">执行单条 SQL</button><pre id="sqlOutput"></pre></details>'
+       ? `<details><summary>${ui.schemaAndIndexes}</summary><pre id="schema"></pre></details><details id="sqlConsole"><summary>${ui.sqlConsoleSqliteDialect}</summary><textarea id="statement" spellcheck="false"></textarea><button id="executeSql" class="secondary">${ui.runStatement}</button><pre id="sqlOutput"></pre></details>`
        : ''
    }
-   <div class="studiofoot"><span id="dbNote"></span>${action('dropNode', '移除组件')}${action(
+   <div class="studiofoot"><span id="dbNote"></span>${action('dropNode', ui.removeComponent)}${action(
       'resetData',
-      '重置数据'
-    )}${action('backMap', '返回画布', true)}</div></div>`
+      ui.resetData
+    )}${action('backMap', ui.backToCanvas2, true)}</div></div>`
   );
   bindLogs(n.id, showLogs);
   const filter = (val) => json(val).toLowerCase().includes($('filterStore').value.toLowerCase());
@@ -1358,18 +1406,18 @@ async function inspectStore(id, showLogs = false) {
     if (isDb) {
       const t = selection.find((t) => t.name === $('tableName').value);
       const keys = Object.keys(t?.rows[0] || {});
-      $('schema').textContent = t?.schema || '暂无表';
+      $('schema').textContent = t?.schema || ui.noTables;
       $('storeRows').innerHTML = t?.rows.length
         ? tableHTML(
             keys.map(esc),
             t.rows.filter(filter).map((row) => keys.map((k) => esc(row[k] ?? 'NULL')))
           )
-        : '<p>暂无记录，可使用 SQL 控制台插入数据。</p>';
-      $('dbNote').textContent = '预览前 200 行 · 使用 SQL 查询其他记录';
+        : `<p>${ui.noRecordsInsertRowsInThe}</p>`;
+      $('dbNote').textContent = ui.first200RowsUseSqlFor;
     } else {
       $('storeRows').innerHTML = s.items.length
         ? tableHTML(
-            ['Key', '类型', 'Value', 'TTL', '大小', '操作'],
+            ['Key', ui.type, 'Value', 'TTL', ui.size, ui.actions],
             s.items
               .map(([key, x], i) => [key, x, i])
               .filter(filter)
@@ -1383,11 +1431,11 @@ async function inspectStore(id, showLogs = false) {
                   '</button>',
                 x.expires == null ? '∞' : Math.ceil((x.expires - storeState.time) / 1000) + 's',
                 new TextEncoder().encode(JSON.stringify(x.value)).length + ' B',
-                '<button class="red" data-erase="' + i + '">删除</button>',
+                '<button class="red" data-erase="' + i + `">${ui.delete}</button>`,
               ])
           )
-        : '<p>这个实例里还没有数据。用接口调用它的写入方法，再回来查看。</p>';
-      $('dbNote').textContent = '点击 Value 展开详情 · 累计淘汰 ' + s.evicted + ' 个键';
+        : `<p>${ui.noDataYetSendARequest}</p>`;
+      $('dbNote').textContent = `${ui.selectAValueForDetailsEvicted} ` + s.evicted + ` ${ui.keys2}`;
       document.querySelectorAll('[data-value]').forEach(
         (b) =>
           (b.onclick = () => {
@@ -1397,7 +1445,7 @@ async function inspectStore(id, showLogs = false) {
               '<pre class="jsonView">' +
                 esc(json(x.value)) +
                 '</pre><div class="row">' +
-                action('backInspect', '返回数据', true) +
+                action('backInspect', ui.result, true) +
                 '</div>',
               { backInspect: () => inspectStore(n.id) }
             );
@@ -1442,17 +1490,17 @@ async function inspectStore(id, showLogs = false) {
     appendRecord(
       n.id,
       n.offline ? 'OFFLINE' : 'ONLINE',
-      n.offline ? '已模拟服务离线' : '服务已恢复',
+      n.offline ? ui.serviceOffline : ui.serviceRestored,
       n.offline ? 'WARN' : 'INFO'
     );
     latest = null;
     closeDialog();
-    commit(n.alias + (n.offline ? ' 已离线' : ' 已恢复'));
+    commit(n.alias + (n.offline ? ` ${ui.offline3}` : ` ${ui.restored}`));
   };
   $('backMap').onclick = closeDialog;
   $('resetData').onclick = () => {
     if (!$('resetData').dataset.confirm) {
-      $('resetData').textContent = '确认清空并重建';
+      $('resetData').textContent = ui.clearAndRebuild;
       $('resetData').dataset.confirm = '1';
       return;
     }
@@ -1482,7 +1530,7 @@ async function inspectStore(id, showLogs = false) {
 
 function projects() {
   openDialog(
-    '原型项目',
+    ui.projects,
     projectRegistry
       .map(
         (p, i) =>
@@ -1493,32 +1541,32 @@ function projects() {
           '">' +
           icon('box') +
           '<span>' +
-          esc(p.title) +
+          esc(projectTitle(p)) +
           '<small>' +
           (p.snapshot ? 'S3 + etcd' : datasets[p.domain || 0].table) +
           ' · ' +
-          (p === activeProject ? '当前项目' : '打开项目') +
+          (p === activeProject ? ui.currentProject : ui.openProject) +
           '</small></span></button>'
       )
       .join('') +
-      '<p>每个项目独立保存在本机浏览器。请使用测试数据，避免输入密钥或客户信息。</p><div class="projectForm"><input id="pName" maxlength="26" placeholder="新项目名称"><select id="pDomain">' +
+      `<p>${ui.eachProjectIsStoredSeparatelyIn}</p><div class="projectForm"><input id="pName" maxlength="26" placeholder="${ui.newProjectName}"><select id="pDomain">` +
       selectOpts(
         datasets.map((d, i) => [i, d.table + ' · ' + levels[i].title]),
         0
       ) +
       '</select></div><div class="row">' +
-      action('forkProject', '复制当前设计') +
-      action('createProject', '新建项目', true) +
-      '</div><p>复制或导出会包含接口代码、请求输入和测试步骤，请先检查敏感信息。服务数据及 SQL 控制台的改动不包含在内。</p><div class="row">' +
-      action('importDesign', '导入为新项目') +
-      action('exportDesign', '导出设计 JSON') +
+      action('forkProject', ui.duplicateDesign) +
+      action('createProject', ui.newProject, true) +
+      `</div><p>${ui.copiesAndExportsIncludeCodeInputs}</p><div class="row">` +
+      action('importDesign', ui.importAsNewProject) +
+      action('exportDesign', ui.exportDesignJson) +
       '</div><input id="projectFile" type="file" accept=".json" hidden><p id="projectError" role="alert"></p>'
   );
   $('exportDesign').onclick = () => {
     const a = document.createElement('a');
-    const data = json({ format: 'stackrush-1', title: activeProject.title, graph });
+    const data = json({ format: 'stackrush-1', title: projectTitle(activeProject), graph });
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-    a.download = 'StackRush-' + activeProject.title + '.json';
+    a.download = 'StackRush-' + projectTitle(activeProject) + '.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   };
@@ -1528,13 +1576,13 @@ function projects() {
       error = $('projectError');
     if (!file) return;
     try {
-      if (file.size > 4000000) throw Error('设计文件超过 4 MB');
+      if (file.size > 4000000) throw Error(ui.designFileExceeds4Mb);
       const data = JSON.parse(await file.text());
       const imported = readDesign(data);
       if (!error.isConnected || !$('modal').open) return;
       const project = {
         id: String(Date.now()),
-        title: String(data.title || '导入项目').slice(0, 26),
+        title: String(data.title || ui.importedProject).slice(0, 26),
         domain: imported.domain,
       };
       projectRegistry.push(project);
@@ -1542,9 +1590,9 @@ function projects() {
       writeLocal('project-' + project.id, imported);
       closeDialog();
       useProject(project);
-      toast('已导入独立项目，请先检查接口代码再执行');
+      toast(ui.importedASeparateProjectReviewThe);
     } catch (err) {
-      error.textContent = '导入失败 · ' + err.message;
+      error.textContent = `${ui.importFailed} ` + err.message;
     }
     e.target.value = '';
   };
@@ -1564,7 +1612,7 @@ function projects() {
       title:
         $('pName').value.trim() ||
         (fork
-          ? activeProject.title + ' 副本'
+          ? projectTitle(activeProject) + ` ${ui.copy}`
           : levels[domain].title + ' ' + (projectRegistry.length + 1)),
       domain,
     };
@@ -1579,19 +1627,19 @@ function projects() {
 }
 function protoHelp() {
   openDialog(
-    '第一次运行沙盘',
-    '<p><b>1　连续发送两次 GET</b><br>默认示例先查 Redis。第一次未命中会查库并写回，第二次直接命中。点调用链可看参数和返回值。</p><p><b>2　观察数据如何变化</b><br>点 Redis →「服务数据与日志」看键值，推进 60 秒测试过期。切到 PUT 更新数据库并删除缓存，再发 GET 验证新值。</p><p><b>3　实现自己的接口</b><br>点 API →「编辑接口逻辑」选择模板或编写 JavaScript、Python、Java 代码。点击机器查看日志，通过请求编号追踪调用。包裹沿请求轨道发出，信封沿绿色轨道返回。连线允许访问服务，只有代码调用才会产生流量。点组件库可接入当前接口所属的 API。</p><p>请求 JSON 数组按顺序执行。各服务在本机模拟，SQL 使用 SQLite 方言。延迟为虚拟时间，流量挑战另有独立的估算模型。</p><p><b>4　进阶练习</b><br>点「热键演练」用隔离副本重放高流量。红色数据库可以下钻到机器与热键，点用户查看连续失败造成的流失。压测与故障支持自定义流量和回放。选择模拟面试可练习六种设计题。原理实验可复现旧读，并把参数生成三副本 KV 项目。</p><p><b>5　比较扩容与缓存策略</b><br>点顶部月费查看整套架构的估算，固定对照后增减机器。选择「故障演练」新建读穿缓存示例，再试缓存穿透或数据库分区。getOrLoad 是模拟缓存层提供的方法，未命中才从 Redis 连线的 MySQL 查库回填。</p><div class="row">' +
-      action('done', '开始实验', true) +
+    ui.gettingStarted,
+    `<p><b>${ui.label1SendGetTwice}</b><br>${ui.defaultExampleFirstQueryMissesRedis}</p><p><b>${ui.label2WatchTheDataChange}</b><br>${ui.clickRedisServiceDataLogsTo}</p><p><b>${ui.label3BuildAnEndpoint}</b><br>${ui.clickApiEditEndpointLogicTo}</p><p>${ui.executeRequestJsonArrayInOrder}</p><p><b>${ui.label4FindABottleneck}</b><br>${ui.tryTheHotKeyDrillOn}</p><p><b>${ui.label5CompareCostAndReliability}</b><br>${ui.openCostAndPinTheEstimate}</p><div class="row">` +
+      action('done', ui.start2, true) +
       '</div>',
     { done: closeDialog }
   );
 }
 function resetPrototype() {
   openDialog(
-    '重置服务数据',
-    '<p>清空当前项目的服务数据与请求历史，数据库恢复到样本状态，虚拟时间归零。保留接口、连线和离线设置。此操作无法撤销。</p><div class="row">' +
-      action('cancel', '取消') +
-      action('confirm', '重置数据', true) +
+    ui.resetServiceData,
+    `<p>${ui.clearCurrentProjectSServiceData}</p><div class="row">` +
+      action('cancel', ui.cancel) +
+      action('confirm', ui.resetData, true) +
       '</div>',
     {
       cancel: closeDialog,
@@ -1606,7 +1654,7 @@ function resetPrototype() {
         writeLocal('state-' + activeProject.id, storeState);
         closeDialog();
         updatePrototype();
-        toast('服务数据已重置');
+        toast(ui.serviceDataReset);
       },
     }
   );
@@ -1617,7 +1665,7 @@ const gameHandlers = Object.fromEntries(
 let gameLevel = 0;
 function switchApp(enabled) {
   if (!processing) window.belts?.reset();
-  if (processing) return toast('等待当前请求完成');
+  if (processing) return toast(ui.waitForThisRequestToFinish);
   if (!proto) gameLevel = levelId;
   playing = false;
   setMode(null);
@@ -1628,24 +1676,25 @@ function switchApp(enabled) {
   $('toGame').setAttribute('aria-pressed', String(!proto));
   save('appMode', proto ? 'proto' : 'game');
   $('incident').hidden = true;
-  $('code').innerHTML = icon('code') + (proto ? '接口逻辑' : '组件工作台');
-  $('dashboard').innerHTML = icon('pulse') + '<span>' + (proto ? '服务数据' : '数据面板') + '</span>';
-  $('dashboard').title = proto ? '服务数据' : '数据面板';
-  $('reset').title = proto ? '重置服务数据' : '重置架构';
-  $('levels').title = proto ? '切换或新建原型项目' : '切换关卡';
+  $('code').innerHTML = icon('code') + (proto ? ui.endpointLogic : ui.workbench);
+  $('dashboard').innerHTML =
+    icon('pulse') + '<span>' + (proto ? ui.serviceData2 : ui.metrics) + '</span>';
+  $('dashboard').title = proto ? ui.serviceData2 : ui.metrics;
+  $('reset').title = proto ? ui.resetServiceData : ui.resetArchitecture;
+  $('levels').title = proto ? ui.switchOrCreatePrototypeProject : ui.switchLevel;
   shelf(true);
   if (proto) {
     $('levels').onclick = projects;
     $('guide').onclick = protoHelp;
     $('settings').onclick = () =>
       openDialog(
-        '沙盘设置',
-        '<label class="row">音效<input type="checkbox" id="fx" ' +
+        ui.sandboxSettings,
+        `<label class="row">${ui.sound}<input type="checkbox" id="fx" ` +
           (sound ? 'checked' : '') +
-          '></label><label class="row">调用动画<input type="checkbox" id="motion" ' +
+          `></label><label class="row">${ui.traceAnimation}<input type="checkbox" id="motion" ` +
           (motion ? 'checked' : '') +
-          '></label><p>项目和模拟数据仅保存在当前浏览器。刷新后请求历史会清空。</p><div class="row">' +
-          action('done', '完成', true) +
+          `></label><p>${ui.projectsAndSimulatedDataAreSaved}</p><div class="row">` +
+          action('done', ui.done, true) +
           '</div>',
         {
           fx: toggleSound,
@@ -1676,6 +1725,7 @@ $('toGame').onclick = () => {
   if (proto) switchApp(false);
 };
 switchApp(load('appMode', 'proto') === 'proto');
+resumeLanguageSwitch();
 
 // A small, deliberately inspectable snapshot protocol. Publishing the head may
 // fail after the immutable object has been written. That object remains visible.
@@ -1693,7 +1743,7 @@ function snapshotProject() {
     const key = table + "/" + id;
     if (s3.getObject(key) !== null) return false;
     s3.putObject(key, { id, base, rows });
-    // 对象写完后再发布目录。版本冲突会留下未引用的对象。
+    // Publish the catalog after writing the object. A conflict can leave an unreferenced object.
     const previous = base == null ? null : table + "/" + base;
     return etcd.compareAndSwap("head/" + table, previous, key);
   }
@@ -1793,9 +1843,9 @@ return item == null ? notFound() : item;`,
 
 function testStep(step, index) {
   const fail = (msg) => {
-    throw Error('第 ' + (index + 1) + ' 步 · ' + msg);
+    throw Error(`${ui.step} ` + (index + 1) + ` ${ui.fragment4} ` + msg);
   };
-  if (!step || typeof step !== 'object' || Array.isArray(step)) fail('需要一个 JSON 对象');
+  if (!step || typeof step !== 'object' || Array.isArray(step)) fail(ui.aJsonObjectIsRequired);
   const extra = Object.keys(step).filter(
     (k) =>
       ![
@@ -1812,16 +1862,16 @@ function testStep(step, index) {
         'published',
       ].includes(k)
   );
-  if (extra.length) fail('未知字段 ' + extra.join(', '));
+  if (extra.length) fail(`${ui.unknownField2} ` + extra.join(', '));
   const result = {};
   if ('advance' in step) {
-    if (!Number.isFinite(step.advance) || step.advance < 0) fail('advance 需要非负秒数');
+    if (!Number.isFinite(step.advance) || step.advance < 0) fail(ui.advanceRequiresANonNegativeNumber);
     result.advance = step.advance;
   }
   if ('offline' in step || 'online' in step) {
-    if ('offline' in step && 'online' in step) fail('请分两步切换服务');
+    if ('offline' in step && 'online' in step) fail(ui.changeServiceStateInTwoSeparate);
     const n = servicesFor().find((n) => n.alias === (step.offline ?? step.online));
-    if (!n) fail('找不到指定的服务');
+    if (!n) fail(ui.serviceNotFound);
     result.down = 'offline' in step;
     result.fault = n.id;
   }
@@ -1830,29 +1880,30 @@ function testStep(step, index) {
       !Object.keys(result).length ||
       ['status', 'body', 'calls', 'input', 'api', 'impair', 'published'].some((k) => k in step)
     )
-      fail('请指定 route');
+      fail(ui.pleaseSpecifyRoute);
     return result;
   }
   const matches = graph.routes.filter(
     (r) => r.method + ' ' + r.path === step.route && (step.api == null || step.api === r.api)
   );
-  if (!matches.length) fail('找不到接口 ' + step.route);
-  if (matches.length > 1) fail('请用 api 指定 API 编号');
+  if (!matches.length) fail(`${ui.endpointNotFound} ` + step.route);
+  if (matches.length > 1) fail(ui.pleaseSpecifyTheApiIdUsing);
   const r = matches[0];
-  if (!graph.edges.some(([a, b]) => a === 0 && b === r.api)) fail('用户未连接到 API #' + r.api);
+  if (!graph.edges.some(([a, b]) => a === 0 && b === r.api))
+    fail(ui.clientIsDisconnectedFromApi + r.api);
   if (!step.input || typeof step.input !== 'object' || Array.isArray(step.input))
-    fail('input 需要一个 JSON 对象');
+    fail(ui.inputRequiresAJsonObject);
   const statuses = [step.status].flat();
   if (!statuses.length || !statuses.every((n) => Number.isInteger(n) && n >= 100 && n < 600))
-    fail('请填写期望的 status 或状态码数组');
+    fail(ui.pleaseFillInTheExpectedStatus);
   if ('impair' in step) {
     const instance = servicesFor().find((n) => n.alias === step.impair?.service);
     if (!instance || !['partition', 'slow', 'ack', 'loss'].includes(step.impair.kind))
-      fail('检查单步故障的 service 和 kind');
+      fail(ui.checkTheServiceAndKindFor);
     result.impair = { id: instance.id, kind: step.impair.kind };
   }
   if ('published' in step) {
-    if (!Array.isArray(step.published)) fail('published 需要消息数组');
+    if (!Array.isArray(step.published)) fail(ui.publishedRequiresAMessageArray);
     result.inspectTopic = true;
   }
   const { source: handler, language, library } = languageJob(r, graph);
@@ -1886,17 +1937,27 @@ function equalJSON(a, b) {
 }
 $('tests').onclick = () => {
   studio(
-    icon('check') + ' 场景测试',
+    icon('check') + ` ${ui.tests}`,
     `
- <div class="caseTop"><span>在隔离副本中依次执行，不影响画布上的数据。</span><select id="baseline"><option value="empty">从初始数据开始</option><option value="copy">从当前数据开始</option></select></div>
- <details><summary>编写步骤 · 请求、故障和断言</summary><p>route 填方法和路径，input 填请求对象，status 是期望状态码或允许的状态码数组。impair 可填 {&quot;service&quot;:&quot;kafka&quot;,&quot;kind&quot;:&quot;ack&quot;}，单步模拟确认丢失，另支持 partition、slow、loss。published 以 [{key,value}] 比较所有 Kafka 实例的 notifications 消息。可选 body 比较整个响应，calls 检查服务调用顺序。advance 先推进指定秒数，offline 或 online 可切换一个服务。初始数据使用原始样本和当前连线、实例设置，所有服务上线。</p><p>${graph.routes
-   .map((r) => esc(r.method + ' ' + r.path + ' · API #' + r.api))
-   .join('　')}</p></details>
- <div class="caseGrid"><div><textarea id="caseCode" aria-label="场景步骤" spellcheck="false"></textarea></div><div id="checksList"><p>点击运行，逐步检查返回值和调用顺序。</p></div></div>
- <div class="studiofoot"><span id="testStatus" role="status">最多 50 步</span>${action(
-   'caseSave',
-   '保存步骤'
- )}${action('caseRun', '运行测试', true)}</div>`
+ <div class="caseTop"><span>${
+   ui.executeSequentiallyInIsolatedReplicasWithout
+ }</span><select id="baseline"><option value="empty">${ui.initialData}</option><option value="copy">${
+      ui.currentData
+    }</option></select></div>
+ <details><summary>${ui.writingTestsRequestsFaultsAndAssertions}</summary><p>${
+      ui.setRouteToTheMethodAnd
+    }</p><p>${graph.routes
+      .map((r) => esc(r.method + ' ' + r.path + ' · API #' + r.api))
+      .join('　')}</p></details>
+ <div class="caseGrid"><div><textarea id="caseCode" aria-label="${
+   ui.scenarioSteps
+ }" spellcheck="false"></textarea></div><div id="checksList"><p>${
+      ui.clickRunToStepThroughReturn
+    }</p></div></div>
+ <div class="studiofoot"><span id="testStatus" role="status">${ui.max50Steps}</span>${action(
+      'caseSave',
+      ui.saveSteps
+    )}${action('caseRun', ui.runTests, true)}</div>`
   );
   $('caseCode').value =
     '[\n  ' + (graph.tests || []).map((s) => JSON.stringify(s)).join(',\n  ') + '\n]';
@@ -1908,15 +1969,15 @@ $('tests').onclick = () => {
       list.textContent = '';
       const tests = JSON.parse($('caseCode').value);
       if (!Array.isArray(tests) || !tests.length || tests.length > 50)
-        throw Error('请填写 1 到 50 个步骤');
+        throw Error(ui.pleaseEnter1To50Steps);
       const steps = tests.map(testStep);
       if (!execute) {
         graph.tests = tests;
         persistProject();
-        status.textContent = '已保存';
+        status.textContent = ui.saved;
         return;
       }
-      status.textContent = '运行中…';
+      status.textContent = ui.running;
       const copy = $('baseline').value === 'copy';
       const { responses, traces } = await runWorker({
         cmd: 'test',
@@ -1941,14 +2002,15 @@ $('tests').onclick = () => {
               (k === 'status' ? ![s[k]].flat().includes(actual[k]) : !equalJSON(actual[k], s[k]))
           );
           if (!mismatch.length) passed++;
-          const title = s.route || (s.advance != null ? '推进 ' + s.advance + 's' : '切换实例状态');
+          const title =
+            s.route || (s.advance != null ? `${ui.advance} ` + s.advance + 's' : ui.switchInstanceState);
           return (
             '<details ' +
             (mismatch.length ? 'open' : '') +
             '><summary><span class="' +
             (mismatch.length ? 'red' : 'green') +
             '">' +
-            (mismatch.length ? '失败' : '通过') +
+            (mismatch.length ? ui.error : ui.pass) +
             '</span>　' +
             pad(i + 1) +
             ' · ' +
@@ -1956,15 +2018,17 @@ $('tests').onclick = () => {
             (s.route ? ' · ' + out.status : '') +
             '</summary><pre>' +
             esc(
-              (mismatch.length ? '不匹配 ' + mismatch.join(', ') + '\n期望 ' + json(s) + '\n' : '') +
-                '实际 ' +
+              (mismatch.length
+                ? `${ui.mismatch} ` + mismatch.join(', ') + `\n${ui.expected} ` + json(s) + '\n'
+                : '') +
+                `${ui.actual} ` +
                 json({ ...actual, error: out.error })
             ) +
             '</pre></details>'
           );
         })
         .join('');
-      status.textContent = passed + ' / ' + tests.length + ' 通过 · 点击保存可复用步骤';
+      status.textContent = passed + ' / ' + tests.length + ` ${ui.passedSaveTheseStepsToReuse}`;
       status.className = passed === tests.length ? 'green' : 'yellow';
     } catch (e) {
       status.className = 'yellow';
@@ -1978,7 +2042,7 @@ $('tests').onclick = () => {
 // Import only design data. Rebuild node defaults locally, never load saved engine state.
 function readDesign(data) {
   const check = (condition) => {
-    if (!condition) throw Error('需要有效的 StackRush 项目文件');
+    if (!condition) throw Error(ui.validStackrushProjectFileRequired);
   };
   const g = data?.graph;
   check(data?.format === 'stackrush-1' && g && Number.isInteger(g.domain) && datasets[g.domain]);

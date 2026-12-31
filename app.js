@@ -160,12 +160,12 @@ function initialize(id) {
   zoom = 1;
   panX = panY = 0;
   problem = '';
-  $('level').innerHTML = '<small>关卡 ' + pad(id + 1) + '</small>' + level.title;
+  $('level').innerHTML = `<small>${ui.level} ` + pad(id + 1) + '</small>' + level.title;
   $('brief').textContent = level.desc;
   prepare(0);
-  log('系统已就绪', 'green');
-  log('已加载「' + level.title + '」架构');
-  log('点击数据库，查看查询和分区', 'blue');
+  log(ui.systemReady, 'green');
+  log(ui.loaded + level.title + ui.fragment);
+  log(ui.selectTheDatabaseToInspectQueries, 'blue');
 }
 function prepare(id) {
   waveAudience = trafficCore.audience();
@@ -195,7 +195,11 @@ function setMode(m, id = null) {
     .querySelectorAll('.node')
     .forEach((b) => b.classList.toggle('selected', +b.dataset.id === id));
   toast(
-    m === 'link' ? (id === null ? '选择起点，再选择终点 · Esc 取消' : '选择下游组件 · Esc 取消') : '',
+    m === 'link'
+      ? id === null
+        ? ui.selectASourceThenADestination
+        : ui.selectADownstreamComponentEscTo
+      : '',
     true
   );
 }
@@ -229,7 +233,7 @@ function rebuild() {
       (n) => `
     <button data-id="${n.id}" class="node ${sourceId === n.id ? 'selected' : ''}" style="left:${
         n.x
-      }%;top:${n.y}%;--hue:${hues[n.type]}" aria-label="${parts[n.type][0]} 配置">
+      }%;top:${n.y}%;--hue:${hues[n.type]}" aria-label="${parts[n.type][0]} ${ui.settings2}">
       <img draggable="false" src="${sprite(n.type, true)}">
       <span class="label">${parts[n.type][0]}${
         n.id ? '<span class="hostCount"></span><span class="percent-badge"></span>' : ''
@@ -288,7 +292,7 @@ function wires() {
       <path class="laneArrow" d="M-4 -4L1 0L-4 4"/>
       <path class="laneArrow reverse" d="M-4 -4L1 0L-4 4"/>
       <g class="cargo"></g>
-      <path class="wire" d="${d} ${back}" data-a="${a}" data-b="${b}"><title>点击编辑连线</title></path></g>`;
+      <path class="wire" d="${d} ${back}" data-a="${a}" data-b="${b}"><title>${ui.clickToEditConnection}</title></path></g>`;
     })
     .join('');
   window.belts?.layout();
@@ -302,7 +306,7 @@ function readings() {
       b.querySelector('.percent-badge').textContent = Math.round(s.load * 100) + '%';
       bar.style.width = Math.min(100, s.load * 100) + '%';
       bar.style.background = s.load > 0.95 ? '#ff607b' : s.load > 0.75 ? '#ffbf54' : 'var(--mint)';
-      b.title = '负载 ' + Math.round(s.load * 100) + '% · ' + fmt(s.rps) + ' RPS';
+      b.title = `${ui.load} ` + Math.round(s.load * 100) + '% · ' + fmt(s.rps) + ' RPS';
       if (s.load > 0.95 && !b.querySelector('.warn'))
         b.insertAdjacentHTML('beforeend', '<span class="warn">!</span>');
       if (s.load <= 0.95) b.querySelector('.warn')?.remove();
@@ -348,7 +352,7 @@ function update(advance = false) {
     report = simulate(graph, wave, waveId);
   } catch (error) {
     playing = false;
-    toast('策略出错 · ' + error.message, true);
+    toast(`${ui.policyError} ` + error.message, true);
     report = {
       ...simulate(initial(levelId), wave, waveId),
       success: 0,
@@ -360,14 +364,18 @@ function update(advance = false) {
   }
   const rps = report.rps;
   if (advance && !playing) {
-    $('play').innerHTML = icon('play', 17) + '继续挑战';
-    $('status').textContent = '策略错误 · 已暂停';
+    $('play').innerHTML = icon('play', 17) + ui.resume;
+    $('status').textContent = ui.policyErrorPaused;
     return;
   }
   if (advance) {
     elapsed++;
     const now = trafficCore.advance(waveAudience, report.clients);
-    if (now.delta) log('流失 ' + fmt(now.delta) + ' 人 · 留存 ' + fmt(now.active) + ' 人', 'red');
+    if (now.delta)
+      log(
+        `${ui.lost} ` + fmt(now.delta) + ` ${ui.usersRetained} ` + fmt(now.active) + ` ${ui.users}`,
+        'red'
+      );
     sampleServiceLogs();
     tick++;
     series.shift();
@@ -376,24 +384,24 @@ function update(advance = false) {
       log(incidents[waveId].join(' · '), 'yellow');
       beep(240, 0.13);
     }
-    if (tick === 13) log(incidents[waveId][0] + ' 已结束', 'green');
+    if (tick === 13) log(incidents[waveId][0] + ` ${ui.finished}`, 'green');
     for (const k of Object.keys(stats)) stats[k] += report[k];
   } else series[30] = rps;
   const { success, block, p95 } = report;
-  $('waveNo').textContent = '场景 ' + (waveId + 1) + ' / 3';
+  $('waveNo').textContent = `${ui.scenario} ` + (waveId + 1) + ' / 3';
   $('status').textContent = playing
     ? wave[0] + ' · ' + (duration - tick) + 's'
     : tick
-    ? '已暂停'
+    ? ui.paused
     : preview
-    ? '沙盘预览'
-    : '准备阶段';
+    ? ui.preview
+    : ui.ready;
   $('incident').hidden = !wave[6];
   if (wave[6]) $('incident').textContent = '⚠ ' + incidents[waveId][0] + ' · ' + (13 - tick) + 's';
   $('progress').style.width = (tick / duration) * 100 + '%';
   $('play').innerHTML =
     icon(playing ? 'pause' : 'play', 17) +
-    (playing ? '暂停挑战' : tick ? '继续挑战' : waveId ? '下一场景' : '开始挑战');
+    (playing ? ui.pause : tick ? ui.resume : waveId ? ui.nextScenario : ui.startChallenge);
   $('traffic').disabled = !!tick || playing;
   $('rps').innerHTML = fmt(rps) + '<small>RPS</small>';
   $('latency').innerHTML = p95 + '<small>ms</small>';
@@ -401,11 +409,11 @@ function update(advance = false) {
   $('success').classList.toggle('red', success < level.sla);
   $('latency').classList.toggle('red', p95 > level.latency);
   $('checks').innerHTML =
-    check('请求成功率', '≥ ' + level.sla + '%', success >= level.sla) +
-    check('P95 延迟', '≤ ' + level.latency + ' ms', p95 <= level.latency) +
+    check(ui.requestSuccess, '≥ ' + level.sla + '%', success >= level.sla) +
+    check(ui.p95Latency, '≤ ' + level.latency + ' ms', p95 <= level.latency) +
     (level.block
-      ? check('异常拦截率', '≥ ' + level.block + '%', block >= level.block)
-      : check('写入成功率', '≥ 99%', report.writeSuccess >= 99));
+      ? check(ui.botBlockRate, '≥ ' + level.block + '%', block >= level.block)
+      : check(ui.writeSuccess, '≥ 99%', report.writeSuccess >= 99));
   chart();
   readings();
   const worst = graph.nodes
@@ -418,23 +426,23 @@ function update(advance = false) {
       hotspot.id +
       ' · M' +
       pad(report.stats[hotspot.id].peak + 1) +
-      ' 高负载，点击定位热键'
+      ` ${ui.highLoadClickToFindHot}`
     : Object.values(report.stats).some((s) => s.denied > 0)
-    ? 'etcd 缺少多数派，检查离线成员'
+    ? ui.etcdLostQuorumCheckOfflineMembers
     : Object.values(report.stats).some((s) => s.conflicts > 0)
-    ? 'S3 对象键冲突，检查路径生成逻辑'
+    ? ui.s3KeyCollisionCheckPathGeneration
     : worst && report.stats[worst.id].load > 0.95
-    ? parts[worst.type][0] + ' 负载过高，查看数据面板'
+    ? parts[worst.type][0] + ` ${ui.overloadedCheckMetrics}`
     : success < level.sla
-    ? '请求丢失，检查连线与限流策略'
+    ? ui.requestsDroppedCheckConnectionsAndLimits
     : p95 > level.latency
-    ? '延迟超标，检查高负载组件'
+    ? ui.latencyAboveTargetCheckBusyComponents
     : block < level.block
-    ? '异常流量未拦截，请接入限流器'
+    ? ui.botTrafficIsGettingThroughAdd
     : '';
   if (issue !== problem) {
     if (issue) log(issue, 'yellow');
-    else log('各项指标已恢复', 'green');
+    else log(ui.allMetricsRecovered, 'green');
     problem = issue;
   }
 }
@@ -442,7 +450,7 @@ function run() {
   if (playing) {
     playing = false;
     update();
-    log('已暂停模拟');
+    log(ui.simulationPaused);
     return;
   }
   setMode(null);
@@ -450,7 +458,10 @@ function run() {
   playing = true;
   update();
   if (!playing) return;
-  log((tick ? '继续' : '开始') + '场景 ' + (waveId + 1) + ' · ' + currentWave()[0], 'blue');
+  log(
+    (tick ? ui.resume2 : ui.start) + `${ui.scenario} ` + (waveId + 1) + ' · ' + currentWave()[0],
+    'blue'
+  );
   beep(740);
 }
 let last = performance.now();
@@ -509,14 +520,14 @@ function finish() {
     ok = s >= level.sla && p <= level.latency && (level.block ? b >= level.block : write >= 99);
   const final = ok && waveId === 2;
   const result =
-    check('平均成功率', metric(s) + '%', s >= level.sla) +
-    check('平均 P95', metric(p) + ' ms', p <= level.latency) +
+    check(ui.avgSuccess, metric(s) + '%', s >= level.sla) +
+    check(ui.avgP95, metric(p) + ' ms', p <= level.latency) +
     (level.block
-      ? check('平均拦截率', metric(b) + '%', b >= level.block)
-      : check('写入成功率', metric(write) + '%', write >= 99));
+      ? check(ui.avgBlocked, metric(b) + '%', b >= level.block)
+      : check(ui.writeSuccess, metric(write) + '%', write >= 99));
   const audience = trafficCore.snapshot(waveAudience);
   const old = waveId;
-  log('场景 ' + (old + 1) + ' ' + (ok ? '完成' : '未通过'), ok ? 'green' : 'yellow');
+  log(`${ui.scenario} ` + (old + 1) + ' ' + (ok ? ui.done : ui.failed), ok ? 'green' : 'yellow');
   if (ok) scores.push(Math.round(s * 10 - p));
   const score = scores.reduce((s, n) => s + n, 0);
   if (final) {
@@ -526,27 +537,35 @@ function finish() {
   prepare(final ? 0 : ok ? old + 1 : old);
   beep(ok ? 840 : 175, 0.22);
   openDialog(
-    final ? '关卡完成！' : ok ? '场景 ' + (old + 1) + ' 通过！' : '场景 ' + (old + 1) + ' 未通过',
-    (final ? '<div class="big">' + score + ' 分</div>' : '') +
+    final
+      ? ui.levelComplete
+      : ok
+      ? `${ui.scenario} ` + (old + 1) + ` ${ui.passed}`
+      : `${ui.scenario} ` + (old + 1) + ` ${ui.failed}`,
+    (final ? '<div class="big">' + score + ` ${ui.pts}</div>` : '') +
       result +
-      '<p>留存 ' +
+      `<p>${ui.retained} ` +
       fmt(audience.active) +
       ' / ' +
       fmt(audience.initial) +
-      ' 人 · 本场流失 ' +
+      ` ${ui.usersLostThisRound} ` +
       fmt(audience.lost) +
-      ' 人</p>' +
+      ` ${ui.users}</p>` +
       '<p>' +
       (final
-        ? '三个场景全部通过。成功率越高、延迟越低，得分越高。'
+        ? ui.allThreeScenariosPassedImproveSuccess
         : ok
-        ? '下一场景 · ' + currentWave()[0] + '，预计 ' + fmt(currentWave()[1]) + ' RPS，可先调整架构。'
+        ? `${ui.nextScenario2} ` +
+          currentWave()[0] +
+          `${ui.about} ` +
+          fmt(currentWave()[1]) +
+          ` ${ui.rpsYouCanAdjustYourDesign}`
         : level.help) +
       '</p><div class="row">' +
-      action('build', '返回搭建') +
+      action('build', ui.backToCanvas) +
       action(
         'next',
-        final ? (levelId === 2 ? '选择关卡' : '下一关') : ok ? '下一场景' : '重新测试',
+        final ? (levelId === 2 ? ui.chooseLevel : ui.nextLevel) : ok ? ui.nextScenario : ui.retry,
         true
       ) +
       '</div>',
@@ -564,17 +583,17 @@ function finish() {
 }
 function chooseLevel() {
   openDialog(
-    '选择挑战',
+    ui.chooseChallenge,
     levels
       .map(
         (l, i) =>
           `<button class="choice ${i === levelId ? 'current' : ''}" data-stage="${i}"><b>${pad(
             i + 1
           )}</b><span>${l.title}<small>${l.desc}</small><small>${
-            load('best' + i, 0) ? '最佳 ' + load('best' + i, 0) + ' 分' : '尚未通关'
+            load('best' + i, 0) ? `${ui.best} ` + load('best' + i, 0) + ` ${ui.pts}` : ui.notClearedYet
           }</small></span></button>`
       )
-      .join('') + '<p>切换关卡将保存当前架构，场景进度会重置。</p>'
+      .join('') + `<p>${ui.switchingLevelsSavesYourDesignAnd}</p>`
   );
   $('body')
     .querySelectorAll('[data-stage]')
@@ -589,7 +608,7 @@ function chooseLevel() {
 $('levels').onclick = chooseLevel;
 function info() {
   openDialog(
-    '关卡 ' + pad(levelId + 1) + ' · ' + level.title,
+    `${ui.level} ` + pad(levelId + 1) + ' · ' + level.title,
     '<p>' +
       level.desc +
       '</p>' +
@@ -598,23 +617,23 @@ function info() {
           ([title, r, w, h, b], i) =>
             `<div class="choice ${i === waveId ? 'current' : ''}"><b>${i + 1}</b><span>${title} · ${fmt(
               r
-            )} RPS<small>写入 ${Math.round(100 * w)}% · 热点 ${Math.round(100 * h)}% · 异常 ${Math.round(
-              100 * b
-            )}%</small><small>第 7 秒 · ${incidents[i][1]}</small></span></div>`
+            )} RPS<small>${ui.writes} ${Math.round(100 * w)}${ui.hotKeys} ${Math.round(100 * h)}${
+              ui.bots
+            } ${Math.round(100 * b)}%</small><small>${ui.at7S} ${incidents[i][1]}</small></span></div>`
         )
         .join('') +
-      '<div class="detail">每个场景 ' +
+      `<div class="detail">${ui.eachScenarioRunsFor} ` +
       duration +
-      ' 秒，按每秒指标的平均值结算。<br>成功率 ≥ ' +
+      ` ${ui.secondsScoresUseTheAverageOf}<br>${ui.success2} ` +
       level.sla +
       '% · P95 ≤ ' +
       level.latency +
       ' ms' +
-      (level.block ? ' · 拦截 ≥ ' + level.block + '%' : ' · 写入 ≥ 99%') +
+      (level.block ? ` ${ui.block} ` + level.block + '%' : ` ${ui.writes99}`) +
       '</div><p>' +
       level.help +
       '</p><div class="row">' +
-      action('done', '返回画布', true) +
+      action('done', ui.backToCanvas2, true) +
       '</div>',
     { done: closeDialog }
   );
@@ -622,25 +641,25 @@ function info() {
 $('details').onclick = $('wave').onclick = info;
 $('guide').onclick = () =>
   openDialog(
-    '玩法指南',
+    ui.guide,
     `
-  <b>01　看数据</b><p>点数据面板，按流量排序查找热门记录。数据库的分区图会显示哪些分区先达到处理上限。</p>
-  <b>02　改设计</b><p>点组件管理机器数量和查看单机日志，选择「组件代码」进入工作台。试试给数据库换一个分区函数，或在表结构中创建索引。用示例入门，再做对照压测。</p>
-  <b>03　跑流量</b><p>常用服务可替换已有节点，也能拖到空地手动连线。负载均衡和限流器在「基础模块」。点击连线可插入组件。同类组件分享基础容量。增加组件内的机器数可以扩容。绿色信封沿回程轨道返回。每个场景 20 秒，打开工作台会暂停模拟。</p>
-  <div class="detail">RPS 是每秒请求数。P95 表示 95% 的成功请求在这个时间内完成。设计结果由合成请求与简化的容量模型计算。</div>
-  <div class="row">${action('docs', '关卡详情')}${action('done', '知道了', true)}</div>`,
+  <b>${ui.label01InspectTheData}</b><p>${ui.sortRecordsByTrafficInMetrics}</p>
+  <b>${ui.label02ChangeTheDesign}</b><p>${ui.selectAComponentToScaleIt}</p>
+  <b>${ui.label03RunTraffic}</b><p>${ui.dragServicesOntoTheCanvasOr}</p>
+  <div class="detail">${ui.rpsMeasuresRequestsPerSecondP95}</div>
+  <div class="row">${action('docs', ui.levelDetails)}${action('done', ui.gotIt, true)}</div>`,
     { docs: info, done: closeDialog }
   );
 $('settings').onclick = () =>
   openDialog(
-    '游戏设置',
-    '<label class="row">游戏音效<input type="checkbox" id="fx" ' +
+    ui.gameSettings,
+    `<label class="row">${ui.soundEffects}<input type="checkbox" id="fx" ` +
       (sound ? 'checked' : '') +
-      '></label><label class="row">请求动画<input type="checkbox" id="motion" ' +
+      `></label><label class="row">${ui.animateTraffic}<input type="checkbox" id="motion" ` +
       (motion ? 'checked' : '') +
-      '></label><p>架构与策略自动保存在当前浏览器。重新开始关卡会保留设计，从场景 1 开始。</p><div class="row">' +
-      action('startOver', '重新开始关卡') +
-      action('done', '完成', true) +
+      `></label><p>${ui.yourBrowserSavesDesignsAndPolicies}</p><div class="row">` +
+      action('startOver', ui.restartLevel) +
+      action('done', ui.done, true) +
       '</div>',
     {
       fx: toggleSound,
@@ -653,23 +672,23 @@ $('settings').onclick = () =>
         closeDialog();
         scores = [];
         prepare(0);
-        log('关卡已重新开始');
+        log(ui.levelRestarted);
       },
       done: closeDialog,
     }
   );
-$('history').onclick = () => openDialog('事件日志', logHTML([...logs].reverse()));
+$('history').onclick = () => openDialog(ui.eventLog, logHTML([...logs].reverse()));
 function sandbox() {
   const w = preview || currentWave();
   openDialog(
-    '沙盘试压',
+    ui.trafficPreview,
     `
-    <p>即时预览架构表现。正式挑战会恢复本场景流量。</p>
+    <p>${ui.previewChangesImmediatelyChallengesUseThe}</p>
     ${[
-      ['请求量', w[1], 100, 20000, 100, ' RPS'],
-      ['正常请求中的写入', w[2] * 100, 0, 100, 1, '%'],
-      ['热点比例', w[3] * 100, 0, 100, 1, '%'],
-      ['异常流量', w[4] * 100, 0, 95, 1, '%'],
+      [ui.requests, w[1], 100, 20000, 100, ' RPS'],
+      [ui.writesInLegitimateTraffic, w[2] * 100, 0, 100, 1, '%'],
+      [ui.hotKeyShare, w[3] * 100, 0, 100, 1, '%'],
+      [ui.botTraffic, w[4] * 100, 0, 95, 1, '%'],
     ]
       .map(
         ([name, v, min, max, step, unit], i) => `
@@ -682,7 +701,11 @@ function sandbox() {
       )
       .join('')}
     <div id="estimate" class="detail"></div>
-    <div class="row">${action('clear', '恢复默认')}${action('apply', '应用到沙盘', true)}</div>`,
+    <div class="row">${action('clear', ui.restoreDefaults)}${action(
+      'apply',
+      ui.applyToPreview,
+      true
+    )}</div>`,
     {
       clear: () => {
         preview = null;
@@ -693,12 +716,12 @@ function sandbox() {
         preview = read();
         closeDialog();
         update();
-        log('进入沙盘 · ' + fmt(preview[1]) + ' RPS', 'blue');
+        log(`${ui.preview2} ` + fmt(preview[1]) + ' RPS', 'blue');
       },
     }
   );
   function read() {
-    return ['沙盘', ...Array.from({ length: 4 }, (_, i) => +$('slider' + i).value / (i ? 100 : 1))];
+    return [ui.sandbox2, ...Array.from({ length: 4 }, (_, i) => +$('slider' + i).value / (i ? 100 : 1))];
   }
   function estimate() {
     const wave = read();
@@ -706,7 +729,13 @@ function sandbox() {
     try {
       const s = simulate(graph, wave, waveId);
       $('estimate').textContent =
-        '成功率 ' + metric(s.success) + '% · P95 ' + s.p95 + ' ms · 拦截 ' + metric(s.block) + '%';
+        `${ui.success} ` +
+        metric(s.success) +
+        '% · P95 ' +
+        s.p95 +
+        ` ${ui.msBlocked} ` +
+        metric(s.block) +
+        '%';
       $('apply').disabled = false;
     } catch (e) {
       $('estimate').textContent = e.message;
@@ -724,24 +753,24 @@ function edgeDialog(a, b) {
   const options = Object.keys(parts).filter((t) => allowed(x.type, t) && allowed(t, y.type));
   openDialog(
     parts[x.type][0] + ' → ' + parts[y.type][0],
-    '<p>当前流量 ' +
+    `<p>${ui.currentTraffic} ` +
       fmt(report.flows[a + '-' + b] || 0) +
       ' RPS</p>' +
       (options.length
-        ? '<b>在连线中插入组件</b><div class="group">' +
+        ? `<b>${ui.insertAComponent}</b><div class="group">` +
           options.map((t) => action('insert' + t, parts[t][0])).join('') +
           '</div>'
         : '') +
       '<div class="row">' +
-      action('unlink', '断开连线') +
-      action('done', '返回', true) +
+      action('unlink', ui.disconnect) +
+      action('done', ui.reply, true) +
       '</div>',
     {
       unlink: () => {
         checkpoint();
         graph.edges = graph.edges.filter(([i, j]) => i !== a || j !== b);
         closeDialog();
-        commit('已断开连线');
+        commit(ui.disconnected);
       },
       done: closeDialog,
     }
@@ -764,7 +793,7 @@ function select(n) {
     if (
       proto ? !['user', 'api', 'redis', 'cache'].includes(n.type) : isSql(n.type) || n.type === 'etcd'
     ) {
-      toast('该存储组件是终点，请选择其他起点');
+      toast(ui.thisStorageNodeIsADestination);
       return;
     }
     setMode('link', n.id);
@@ -775,12 +804,12 @@ function select(n) {
     return;
   }
   if (proto ? !prototypeCanLink(sourceId, n.id) : !canLink(graph, sourceId, n.id)) {
-    toast('无法连接，请检查组件方向、重复连线或循环');
+    toast(ui.checkDirectionDuplicateLinksAndCycles);
     return;
   }
   checkpoint();
   graph.edges.push([sourceId, n.id]);
-  commit('连线已建立');
+  commit(ui.connected);
 }
 function position(x, y, exclude) {
   const cx = Math.max(7, Math.min(93, x)),
@@ -836,14 +865,14 @@ function place(type, dropTarget) {
   }
   const title = parts[type][0];
   openDialog(
-    '<img src="' + sprite(type) + '">接入 ' + title,
+    '<img src="' + sprite(type) + `">${ui.add} ` + title,
     '<p>' +
       parts[type][4] +
       '</p>' +
       (bucket
         ? '<button class="choice current" id="catalog"><img src="' +
           sprite('s3') +
-          '"><span>连接 S3 元数据目录<small>保留对象存储，用 etcd 处理目录读写。</small></span></button>'
+          `"><span>${ui.useEtcdAsTheS3Catalog}<small>${ui.keepObjectStorageAndUseEtcd}</small></span></button>`
         : '') +
       options
         .map(
@@ -852,18 +881,18 @@ function place(type, dropTarget) {
             n.id +
             '"><img src="' +
             sprite(n.type) +
-            '"><span>替换 ' +
+            `"><span>${ui.replace} ` +
             parts[n.type][0] +
             ' #' +
             n.id +
-            '<small>保留位置和连线，使用 ' +
+            `<small>${ui.keepThePositionAndLinksUse} ` +
             title +
-            ' 的默认实现。可撤销。</small></span></button>'
+            ` ${ui.implementationYouCanUndoThis}</small></span></button>`
         )
         .join('') +
       '<button class="choice" id="alongside">' +
       icon('plus') +
-      '<span>添加新实例<small>保留现有组件，自动接入可用路径。</small></span></button>'
+      `<span>${ui.addInstance}<small>${ui.keepExistingNodesAndConnectAutomatically}</small></span></button>`
   );
   if (bucket)
     $('catalog').onclick = () => {
@@ -881,7 +910,7 @@ function place(type, dropTarget) {
         checkpoint();
         graph.nodes[graph.nodes.indexOf(old)] = makeNode(type, old.id, old.x, old.y, datasets[levelId]);
         closeDialog();
-        commit('已将' + parts[old.type][0] + '替换为 ' + title);
+        commit(ui.replaced + parts[old.type][0] + `${ui.with} ` + title);
       })
   );
 }
@@ -923,14 +952,16 @@ function add(type, loc = null, edge = null, upstreamNode = null) {
   }
   const pos = position(target.x, target.y);
   if (!pos) {
-    toast('画布空间不足，请先移除组件');
+    toast(ui.removeAComponentToMakeRoom);
     return;
   }
   checkpoint();
   if (edge) graph.edges = graph.edges.filter(([a, b]) => a !== edge[0] || b !== edge[1]);
   graph.nodes.push(makeNode(type, id, pos.x, pos.y, datasets[levelId]));
   graph.edges.push(...links);
-  commit(parts[type][0] + (links.length ? ' 已接入' : ' 已添加，使用连线接入流量'));
+  commit(
+    parts[type][0] + (links.length ? ` ${ui.connected2}` : ` ${ui.addedConnectItToReceiveTraffic}`)
+  );
 }
 function shelf(services) {
   $('services').setAttribute('aria-pressed', String(services));
@@ -961,15 +992,15 @@ $('undo').onclick = () => {
   if (undo.length) {
     if (proto) latest = null;
     graph = JSON.parse(undo.pop());
-    commit('已撤销上一步');
+    commit(ui.undone);
   }
 };
 $('reset').onclick = () =>
   openDialog(
-    '重置架构',
-    '<p>恢复本关的初始组件、连线和策略。当前场景将从头开始。</p><div class="row">' +
-      action('cancel', '取消') +
-      action('confirm', '重置', true) +
+    ui.resetArchitecture,
+    `<p>${ui.restoreTheInitialNodesConnectionsAnd}</p><div class="row">` +
+      action('cancel', ui.cancel) +
+      action('confirm', ui.reset, true) +
       '</div>',
     {
       cancel: closeDialog,
@@ -978,7 +1009,7 @@ $('reset').onclick = () =>
         graph = initial(levelId);
         closeDialog();
         prepare(waveId);
-        commit('已重置架构');
+        commit(ui.designReset);
       },
     }
   );

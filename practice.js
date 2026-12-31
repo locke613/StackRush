@@ -1,25 +1,25 @@
 'use strict';
+if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('zh');
 // Each exercise has an observable contract. Architecture choices remain open.
 const exercises = [
   {
-    title: '短链接服务',
+    title: ui.urlShortener,
     art: 'mysql',
     domain: 0,
-    tier: '基础',
-    brief: '让用户用一个短码创建、修改和访问长链接。',
+    tier: ui.beginner,
+    brief: ui.createUpdateAndResolveShortLinks,
     scale: [10000000, 100, 4, 500, 5, 3],
     target: 100,
-    contract:
-      'GET /links/:slug 返回目标 URL 字符串，缺失返回 404。PUT 同路径，传 slug、target_url，创建或更新后返回 200。无效参数返回 400。保留 links 表中的示例链接。',
-    data: '热门短码贡献约 80% 的读取。链接允许覆盖，已确认的更新必须立即可见。',
-    failure: 'Redis 中断时仍需正确读到已提交的链接。恢复后也不能返回旧值。',
+    contract: ui.getLinksSlugReturnsTheTarget,
+    data: ui.popularShortCodesContributeAbout80,
+    failure: ui.correctlyReadCommittedLinksEvenIf,
     trade: [
-      '写库后删除缓存失败，如何避免读到旧值？',
-      ['只延长 TTL', '通过版本校验或可靠失效事件协调读写', '给数据库增加只读副本'],
+      ui.theDatabaseWriteSucceedsButCache,
+      [ui.extendTtlOnly, ui.coordinateReadsAndWritesViaVersion, ui.addReadOnlyReplicasToDb],
       1,
-      '失效消息也可能失败，需要考虑重试、顺序和读路径校验。',
+      ui.invalidationCanFailTooConsiderRetries,
     ],
-    change: '同一个热门短码被连续修改，读流量突然翻四倍。如何控制回源并保证读到新版本？',
+    change: ui.aPopularLinkChangesRepeatedlyAs,
     routes: [
       ['GET', '/links/:slug', { slug: 's255s' }],
       ['PUT', '/links/:slug', { slug: 'launch', target_url: 'https://example.org/start' }],
@@ -27,46 +27,48 @@ const exercises = [
     services: ['redis', 'mysql'],
   },
   {
-    title: 'API 限流器',
+    title: ui.apiRateLimiter,
     art: 'redis',
     domain: 1,
-    tier: '基础',
-    brief: '控制开放平台中每个客户端的请求频率。',
+    tier: ui.beginner,
+    brief: ui.limitTheRequestRateOfEach,
     scale: [40000000, 0, 5, 120, 1, 2],
     target: 50,
-    contract:
-      'POST /check，输入 client_key。每个客户从首次请求起 60 秒内最多通过 5 次，允许返回 200，超限返回 429，缺少键返回 400。',
-    data: '各租户额度独立，拒绝请求不能续期。模拟时钟从 0 开始，调用 sleep(ms) 或推进时间会消耗窗口。',
-    failure: 'Redis 故障时采取保守策略，返回 503 或阻止请求。恢复后保留窗口计数。',
+    contract: ui.postCheckInputClientKeyEach,
+    data: ui.eachTenantSQuotaIsIndependent,
+    failure: ui.inCaseOfRedisFailureAdopt,
     trade: [
-      '多个 API 同时判断额度，怎样避免多放行？',
-      ['在同一个原子操作里计数和设置到期时间', '先 GET 再 SET', '每台机器各允许五次'],
+      ui.howCanSeveralApiServersCheck,
+      [ui.countAndSetExpirationTimeWithin, ui.getThenSet, ui.fiveAllowedPerServer],
       0,
-      '并发判断和初始化窗口之间需要原子边界。',
+      ui.anAtomicBoundaryIsRequiredBetween,
     ],
-    change: '两个 Region 需要共享额度，其中一个 Region 被隔离。如何权衡可用性和超额风险？',
+    change: ui.twoRegionsShareAQuotaOne,
     routes: [['POST', '/check', { client_key: 'client-A' }]],
     services: ['redis'],
   },
   {
-    title: '限量抢购',
+    title: ui.flashSale2,
     art: 'db',
     domain: 2,
-    tier: '进阶',
-    brief: '限量商品开售时，订单不能超卖，重试不能重复扣库存。',
+    tier: ui.intermediate,
+    brief: ui.preventOversellingAndKeepRetriesFrom,
     scale: [2000000, 12, 20, 1200, 3, 3],
     target: 150,
-    contract:
-      'POST /reserve，传 order_no，每单购买 1 件。全局初始库存 3。成功及重复成功均返回 200，售罄返回 409，缺号返回 400。GET /stock 返回剩余件数（数字）。',
-    data: '只有一个 SKU。订单号是幂等键。每轮隔离验证从空订单开始，独立于预置 orders 数据。',
-    failure: 'MySQL 不可用时不能误报成功。恢复后允许同一订单重试，库存不能变负。',
+    contract: ui.postReserveWithOrderNoEach,
+    data: ui.onlyOneSkuOrderIdIs,
+    failure: ui.onMysqlUnavailabilityDoNotFalsely,
     trade: [
-      '哪种方案能同时防止重单和并发超卖？',
-      ['先查库存再异步扣减', '只在前端禁用按钮', '唯一订单约束与有条件扣减放进同一事务'],
+      ui.whichApproachPreventsDuplicateOrdersAnd,
+      [
+        ui.checkStockBeforeAsyncDeduction,
+        ui.disableButtonOnFrontendOnly,
+        ui.uniqueOrderConstraintAndConditionalDeduction,
+      ],
       2,
-      '幂等键解决重复，条件写解决并发竞争，共同提交保证一致性。',
+      ui.idempotencyKeysHandleDuplicatesConditionalWrites,
     ],
-    change: '支付回调重复到达且可能晚于预留超时。画出状态转换和补偿流程。',
+    change: ui.paymentCallbacksMayArriveRepeatedlyAnd,
     routes: [
       ['POST', '/reserve', { order_no: 'O-01' }],
       ['GET', '/stock', {}],
@@ -74,46 +76,44 @@ const exercises = [
     services: ['mysql', 'redis'],
   },
   {
-    title: '通知去重',
+    title: ui.notificationDeduplication,
     art: 'kafka',
     domain: 0,
-    tier: '进阶',
-    brief: '把通知事件可靠地投递到消息流，处理重复提交。',
+    tier: ui.intermediate,
+    brief: ui.reliablyDeliverNotificationEventsToA,
     scale: [20000000, 1, 6, 600, 1, 3],
     target: 120,
-    contract:
-      'POST /notify 输入 id 和 text。向 Kafka 的 notifications 主题写入完整请求，以 id 为消息键。首次及重复请求都返回 202。缺字段返回 400。',
-    data: '同一个 id 只应投递一次，不同 id 不能相互覆盖。验证会直接读取 Kafka 中的记录。',
-    failure: 'Kafka 不可用时返回 503，恢复后再次提交必须可投递。额外测试会丢失写确认。',
+    contract: ui.postNotifyWithIdAndText,
+    data: ui.eachIdShouldBeDeliveredExactly,
+    failure: ui.return503WhenKafkaIsUnavailable,
     trade: [
-      '发布成功但收到超时，哪项最有助于安全重试？',
-      ['换一个事件 ID', '稳定事件 ID 和消费端幂等记录', '直接忽略失败'],
+      ui.aPublishSucceededButTheProducer,
+      [ui.changeEventId, ui.stableEventIdsAndConsumerSide, ui.ignoreFailures],
       1,
-      '发送端可能无法区分失败和确认丢失，需明确去重边界。',
+      ui.theSenderMayNotDistinguishBetween,
     ],
-    change: '多个消费者乱序处理了同一用户的通知。如何保证按用户有序并支持回放？',
+    change: ui.multipleConsumersProcessedNotificationsForThe,
     routes: [['POST', '/notify', { id: 'msg-1', text: 'Hello' }]],
     services: ['kafka', 'redis'],
   },
   {
-    title: '版本化 KV',
+    title: ui.versionedKv,
     art: 'etcd',
     domain: 0,
-    tier: '高级',
-    brief: '构建支持条件更新的小型配置中心。',
+    tier: ui.advanced,
+    brief: ui.buildALightweightConfigCenterSupporting,
     scale: [500000, 30, 8, 1024, 1, 3],
     target: 80,
-    contract:
-      'PUT /kv 传 key、expected、next。值是字符串，首次 expected 为 null。匹配返回 200，不匹配返回 409。GET /kv 传 key，返回当前字符串或 404。缺少 key 返回 400。',
-    data: '不同 key 相互隔离。以最后一次成功更新作为下一次条件写的基准。',
-    failure: 'etcd 隔离时不能确认未经提交的写入，恢复后仍可读取之前的提交。',
+    contract: ui.putKvSendsKeyExpectedAnd,
+    data: ui.keysAreIsolatedTheLastSuccessful,
+    failure: ui.withEtcdIsolationUncommittedWritesCannot,
     trade: [
-      '普通的两阶段读写中，哪项能直接防止并发覆盖？',
-      ['以原子 CAS 校验先前版本', '读最近的副本', '在客户端重试 SET'],
+      ui.inStandardTwoPhaseReadsWrites,
+      [ui.useAtomicCasToVerifyThe, ui.readTheNearestReplica, ui.retrySetOnClient],
       0,
-      '读写分离会留下竞争窗口。CAS 需在一致的存储中执行。',
+      ui.readWriteSplittingLeavesARace,
     ],
-    change: '客户端写入成功但丢了 ACK。如何设计重试协议区分冲突与自己已提交的写？',
+    change: ui.clientWriteSucceedsButAckIs,
     routes: [
       ['PUT', '/kv', { key: 'color', expected: null, next: 'blue' }],
       ['GET', '/kv', { key: 'color' }],
@@ -121,24 +121,23 @@ const exercises = [
     services: ['etcd'],
   },
   {
-    title: '快照目录',
+    title: ui.snapshotCatalog,
     art: 's3',
     domain: 0,
-    tier: '高级',
-    brief: '在对象存储之上实现带冲突检测的快照发布。',
+    tier: ui.advanced,
+    brief: ui.implementSnapshotPublishingWithConflictDetection,
     scale: [100000, 20, 12, 65000, 2, 3],
     target: 200,
-    contract:
-      'PUT /snapshot 输入 table、id、base、rows。提交成功返回 201，过期 base 或重复版本返回 409。GET /snapshot 输入 table，返回 {id,base,rows} 或 404。首次 base 为 null。',
-    data: '每个版本使用独立对象。失败的提交可以留下孤立对象，读者只能看到最后一次发布成功的版本。',
-    failure: 'S3 隔离时不得发布缺失对象的版本。恢复后旧版本仍须可读。',
+    contract: ui.putSnapshotTakesTableIdBase,
+    data: ui.eachVersionUsesIndependentObjectsFailed,
+    failure: ui.whenS3IsolationIsEnabledVersions,
     trade: [
-      '并发写者都基于同一版本，如何只让一位发布？',
-      ['覆盖同名对象', '按本地时间选择', '写入独立对象后原子比较并更新目录指针'],
+      ui.allConcurrentWritersAreBasedOn,
+      [ui.overwriteSameNamedObjects, ui.selectByLocalTime, ui.afterWritingToAnIndependentObject],
       2,
-      '条件提交与独立对象组合，可以避免失败写者污染已发布的数据。',
+      ui.combiningConditionalCommitsWithIndependentObjects,
     ],
-    change: '一次提交写完文件后崩溃。如何识别孤儿文件，同时避免误删长查询仍在读取的快照？',
+    change: ui.aCommitWritesAFileAnd,
     routes: [
       ['PUT', '/snapshot', { table: 'sales', base: null, id: 'v1', rows: [{ n: 1 }] }],
       ['GET', '/snapshot', { table: 'sales' }],
@@ -150,7 +149,7 @@ function interviewCases(id, d, salt) {
   const cases = [];
   const add = (name, r, input, status, body, options = {}) =>
     cases.push({ name, r, input, status, body, ...options });
-  const fault = { fault: true, group: '韧性' },
+  const fault = { fault: true, group: ui.resilience },
     critical = { critical: true };
   const a = 'alpha' + salt,
     b = 'beta' + salt,
@@ -159,87 +158,101 @@ function interviewCases(id, d, salt) {
     const row = d.rows[salt % d.rows.length],
       x = { slug: row.slug },
       v = 'https://example.org/' + salt;
-    add('读取已有映射', 0, x, 200, row.target_url);
-    add('未知短码', 0, { slug: a }, 404);
-    add('拒绝空写入', 1, { slug: a }, 400);
-    add('新建映射', 1, { slug: a, target_url: v }, 200);
-    add('新建后立即可读', 0, { slug: a }, 200, v, critical);
-    add('覆盖已有映射', 1, { ...x, target_url: v + '/v2' }, 200);
-    add('旧缓存不可见', 0, x, 200, v + '/v2', critical);
-    add('缓存网络隔离', 0, x, 200, v + '/v2', fault);
-    add('恢复后另一条映射完整', 0, { slug: a }, 200, v, { ...critical, group: '韧性', advance: 65 });
+    add(ui.readExistingMapping, 0, x, 200, row.target_url);
+    add(ui.unknownShortCode, 0, { slug: a }, 404);
+    add(ui.rejectEmptyWrites, 1, { slug: a }, 400);
+    add(ui.newMapping, 1, { slug: a, target_url: v }, 200);
+    add(ui.readableImmediatelyAfterCreation, 0, { slug: a }, 200, v, critical);
+    add(ui.overwriteExistingMapping, 1, { ...x, target_url: v + '/v2' }, 200);
+    add(ui.noStaleCacheHit, 0, x, 200, v + '/v2', critical);
+    add(ui.cacheNetworkIsolation, 0, x, 200, v + '/v2', fault);
+    add(ui.otherMappingIntactAfterRecovery, 0, { slug: a }, 200, v, {
+      ...critical,
+      group: ui.resilience,
+      advance: 65,
+    });
   } else if (id === 1) {
-    add('拒绝匿名请求', 0, {}, 400);
+    add(ui.rejectAnonymousRequests, 0, {}, 400);
     for (let i = 1; i <= 6; i++)
       add(
-        '同一客户第 ' + i + ' 次',
+        `${ui.sameClientRequest} ` + i + ` ${ui.fragment2}`,
         0,
         { client_key: a },
         i <= 5 ? 200 : 429,
         undefined,
         i === 6 ? critical : {}
       );
-    add('租户隔离', 0, { client_key: b }, 200);
-    add('到期前仍限流', 0, { client_key: a }, 429, undefined, { advance: 58, ...critical });
-    add('窗口重置', 0, { client_key: a }, 200, undefined, { advance: 3 });
-    add('计数服务不可达', 0, { client_key: a }, [429, 503], undefined, { ...fault, critical: true });
-    add('恢复可用', 0, { client_key: b }, 200, undefined, { group: '韧性' });
+    add(ui.tenantIsolation, 0, { client_key: b }, 200);
+    add(ui.rateLimitBeforeExpiry, 0, { client_key: a }, 429, undefined, { advance: 58, ...critical });
+    add(ui.windowReset, 0, { client_key: a }, 200, undefined, { advance: 3 });
+    add(ui.countServiceUnreachable, 0, { client_key: a }, [429, 503], undefined, {
+      ...fault,
+      critical: true,
+    });
+    add(ui.availableAfterRecovery, 0, { client_key: b }, 200, undefined, { group: ui.resilience });
   } else if (id === 2) {
-    add('初始库存', 1, {}, 200, 3);
-    add('缺少幂等键', 0, {}, 400);
-    add('下单', 0, { order_no: a }, 200);
-    add('同一订单重放', 0, { order_no: a }, 200);
-    add('不能重复扣减', 1, {}, 200, 2, critical);
-    add('数据库隔离', 0, { order_no: b }, [500, 503], undefined, { ...fault, critical: true });
-    add('恢复后重试', 0, { order_no: b }, 200, undefined, { group: '韧性' });
-    add('最后一件', 0, { order_no: c }, 200);
-    add('拒绝超卖', 0, { order_no: 'last' }, 409, undefined, critical);
-    add('售罄仍可重放旧订单', 0, { order_no: a }, 200);
-    add('库存守恒', 1, {}, 200, 0, critical);
+    add(ui.initialInventory, 1, {}, 200, 3);
+    add(ui.missingIdempotencyKey, 0, {}, 400);
+    add(ui.placeOrder, 0, { order_no: a }, 200);
+    add(ui.duplicateOrderReplay, 0, { order_no: a }, 200);
+    add(ui.noDoubleDeduction, 1, {}, 200, 2, critical);
+    add(ui.databaseIsolation, 0, { order_no: b }, [500, 503], undefined, { ...fault, critical: true });
+    add(ui.retryAfterRestore, 0, { order_no: b }, 200, undefined, { group: ui.resilience });
+    add(ui.lastItem, 0, { order_no: c }, 200);
+    add(ui.rejectOverselling, 0, { order_no: 'last' }, 409, undefined, critical);
+    add(ui.replayOldOrdersEvenIfSold, 0, { order_no: a }, 200);
+    add(ui.inventoryConservation, 1, {}, 200, 0, critical);
   } else if (id === 3) {
     const msg = (id) => ({ id, text: 'hello ' + id });
-    add('参数校验', 0, { id: a }, 400);
-    add('首次发送', 0, msg(a), 202);
-    add('重复发送', 0, msg(a), 202, undefined, { messages: [msg(a)], ...critical });
-    add('消息队列隔离', 0, msg(b), 503, undefined, fault);
-    add('恢复后重试', 0, msg(b), 202, undefined, {
+    add(ui.parameterValidation, 0, { id: a }, 400);
+    add(ui.firstSend, 0, msg(a), 202);
+    add(ui.duplicateSend, 0, msg(a), 202, undefined, { messages: [msg(a)], ...critical });
+    add(ui.messageQueueIsolation, 0, msg(b), 503, undefined, fault);
+    add(ui.retryAfterRestore, 0, msg(b), 202, undefined, {
       messages: [msg(a), msg(b)],
-      group: '韧性',
+      group: ui.resilience,
       ...critical,
     });
-    add('写确认丢失', 0, msg(c), [202, 503], undefined, { ...fault, kind: 'ack' });
-    add('重试不重复投递', 0, msg(c), 202, undefined, {
+    add(ui.writeAckLost2, 0, msg(c), [202, 503], undefined, { ...fault, kind: 'ack' });
+    add(ui.retryWithoutDuplicateDelivery, 0, msg(c), 202, undefined, {
       messages: [msg(a), msg(b), msg(c)],
-      group: '韧性',
+      group: ui.resilience,
       ...critical,
     });
   } else if (id === 4) {
-    add('参数校验', 0, {}, 400);
-    add('空键', 1, { key: a }, 404);
-    add('首次条件写', 0, { key: a, expected: null, next: b }, 200);
-    add('读取已确认值', 1, { key: a }, 200, b, critical);
-    add('拒绝旧基准', 0, { key: a, expected: null, next: a }, 409, undefined, critical);
-    add('写入另一键', 0, { key: b, expected: null, next: a }, 200);
-    add('更新当前版本', 0, { key: a, expected: b, next: c }, 200);
-    add('隔离时禁止确认', 0, { key: a, expected: c, next: b }, [500, 503], undefined, {
-      ...fault,
-      ...critical,
-    });
-    add('恢复后值不倒退', 1, { key: a }, 200, c, { ...critical, group: '韧性' });
+    add(ui.parameterValidation, 0, {}, 400);
+    add(ui.emptyKey, 1, { key: a }, 404);
+    add(ui.firstConditionalWrite, 0, { key: a, expected: null, next: b }, 200);
+    add(ui.readCommittedValue, 1, { key: a }, 200, b, critical);
+    add(ui.rejectOldBaseline, 0, { key: a, expected: null, next: a }, 409, undefined, critical);
+    add(ui.writeAnotherKey, 0, { key: b, expected: null, next: a }, 200);
+    add(ui.updateCurrentVersion, 0, { key: a, expected: b, next: c }, 200);
+    add(
+      ui.blockConfirmationDuringIsolation,
+      0,
+      { key: a, expected: c, next: b },
+      [500, 503],
+      undefined,
+      {
+        ...fault,
+        ...critical,
+      }
+    );
+    add(ui.valueDoesNotRollBackAfter, 1, { key: a }, 200, c, { ...critical, group: ui.resilience });
   } else {
     const table = 't' + salt,
       first = { id: a, base: null, rows: [{ n: salt }] },
       second = { ...first, id: b, base: a };
-    add('未发布', 1, { table }, 404);
-    add('初始化', 0, { table, ...first }, 201);
-    add('提交下一版本', 0, { table, ...second }, 201);
-    add('拒绝并发旧版本', 0, { table, ...second, id: c }, 409, undefined, critical);
-    add('冲突后版本正确', 1, { table }, 200, second, critical);
-    add('对象服务隔离', 0, { table, id: 'lost', base: b, rows: [] }, [500, 503], undefined, {
+    add(ui.noPublishedSnapshot, 1, { table }, 404);
+    add(ui.initialize, 0, { table, ...first }, 201);
+    add(ui.submitNextVersion, 0, { table, ...second }, 201);
+    add(ui.rejectConcurrentOldVersions, 0, { table, ...second, id: c }, 409, undefined, critical);
+    add(ui.versionCorrectAfterConflict, 1, { table }, 200, second, critical);
+    add(ui.objectServiceIsolation, 0, { table, id: 'lost', base: b, rows: [] }, [500, 503], undefined, {
       ...fault,
       ...critical,
     });
-    add('旧快照仍可读取', 1, { table }, 200, second, { group: '韧性', ...critical });
+    add(ui.oldSnapshotStillReadable, 1, { table }, 200, second, { group: ui.resilience, ...critical });
   }
   return cases;
 }
@@ -252,7 +265,7 @@ function capacityNumbers([daily, ratio, peak, bytes, years, copies]) {
 }
 function calcEstimate(input) {
   const parser = typeof module === 'undefined' ? acorn : require('./acorn');
-  if (!input.trim() || input.length > 200) throw Error('填写数字或公式');
+  if (!input.trim() || input.length > 200) throw Error(ui.enterNumberOrFormula);
   const tree = parser.parse(input, { ecmaVersion: 2022 });
   function calc(n) {
     if (n?.type === 'Literal' && typeof n.value === 'number') return n.value;
@@ -272,11 +285,11 @@ function calcEstimate(input) {
           return a ** b;
       }
     }
-    throw Error('只支持数字、括号和算术运算');
+    throw Error(ui.supportsOnlyDigitsParenthesesAndArithmetic);
   }
-  if (tree.body.length !== 1) throw Error('仅填一条公式');
+  if (tree.body.length !== 1) throw Error(ui.enterOneFormulaAtATime);
   const result = calc(tree.body[0].expression);
-  if (!Number.isFinite(result) || result < 0) throw Error('结果必须为非负有限数');
+  if (!Number.isFinite(result) || result < 0) throw Error(ui.theResultMustBeAFinite);
   return result;
 }
 // The benchmark uses the main success path, with a fresh, deterministic fixture.
@@ -297,6 +310,27 @@ function expectedPeak(id, input, d) {
       return { status: 200, body: { id: seed.id, base: null, rows: seed.rows } };
   }
 }
+// The six rows have a stable order even in reports saved before localization.
+// Keep the original scores and maxima when displaying a saved report.
+function rubric(id, rows) {
+  const categories = [
+    [ui.requirements, ui.confirmTheEndpointScaleDataTarget],
+    [ui.capacity2, ui.calculateWriteQpsTotalPeakAnd],
+    [ui.apiCorrectness, ui.viewFailedRequestsAndActualReturn],
+    [ui.recovery, ui.checkPartialWritesRecoveryPathsAnd],
+    [ui.peakPerformance, ui.replayBasedOnTheProblemS],
+    [ui.tradeOffs, exercises[id].trade[3]],
+  ];
+  return categories.map(([label, hint], i) => [label, rows[i][0], rows[i][1], hint]);
+}
+function localizedPoints(attempt) {
+  const points = attempt.report.points;
+  if (points.length !== 6) return points;
+  return rubric(
+    attempt.id,
+    points.map(([, score, max]) => [score, max])
+  );
+}
 function reviewStats(attempts) {
   const latest = new Map(),
     totals = new Map();
@@ -305,7 +339,7 @@ function reviewStats(attempts) {
     .sort((a, b) => b.report.completed - a.report.completed);
   for (const a of independent) if (!latest.has(a.id)) latest.set(a.id, a);
   for (const a of latest.values())
-    for (const [key, score, max] of a.report.points) {
+    for (const [key, score, max] of localizedPoints(a)) {
       const total = totals.get(key) || { key, score: 0, max: 0 };
       total.score += score;
       total.max += max;
@@ -327,31 +361,19 @@ function gradeAttempt(attempt, results, load) {
       return false;
     }
   });
-  const groups = (type) => results.filter((r) => (r.group || '功能') === type);
+  const groups = (type) => results.filter((r) => (r.group || ui.functionality) === type);
   const fraction = (rs) => rs.filter((r) => r.ok).length / Math.max(1, rs.length);
-  const points = [
-    ['需求范围', attempt.asked.length * 2, 10, '确认接口、规模、数据、目标与故障约束。'],
-    ['容量估算', estimates.filter(Boolean).length * 5, 15, '分别核算写 QPS、总峰值和副本存储。'],
+  const points = rubric(attempt.id, [
+    [attempt.asked.length * 2, 10],
+    [estimates.filter(Boolean).length * 5, 15],
+    [Math.round(35 * fraction(groups(ui.functionality))), 35],
+    [Math.round(15 * fraction(groups(ui.resilience))), 15],
     [
-      '接口与正确性',
-      Math.round(35 * fraction(groups('功能'))),
-      35,
-      '查看失败请求及实际返回值，优先修复业务不变量。',
-    ],
-    [
-      '故障与恢复',
-      Math.round(15 * fraction(groups('韧性'))),
-      15,
-      '检查部分写入、恢复路径和重试幂等性。',
-    ],
-    [
-      '峰值服务质量',
       load ? (load.success >= 99 ? 8 : 0) + (load.success >= 95 && load.p95 <= ex.target ? 7 : 0) : 0,
       15,
-      '按题设峰值重放，观察成功率与 P95，调整瓶颈服务。',
     ],
-    ['权衡追问', attempt.answer === ex.trade[2] ? 10 : 0, 10, ex.trade[3]],
-  ];
+    [attempt.answer === ex.trade[2] ? 10 : 0, 10],
+  ]);
   const critical = results.some((r) => r.critical && !r.ok);
   const raw = points.reduce((total, r) => r[1] + total, 0);
   return { score: Math.min(raw, critical ? 59 : 100), raw, critical, points, estimates, expected };
@@ -414,7 +436,7 @@ return 3 - mysql.query("SELECT COUNT(*) AS n FROM reservations").n;`,
   [
     `if (!req.id || !req.text) return reply(400, "missing fields");
 try {
-  // 小样本演示。生产中应考虑事件索引和幂等消费。
+  // For small samples only. Consider indexing events and making consumption idempotent.
   const seen = kafka.consume("notifications",0,500).some(m => m.key === req.id);
   if (!seen) kafka.produce("notifications",req,req.id);
   return reply(202,{accepted:true});
