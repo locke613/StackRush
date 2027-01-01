@@ -9,14 +9,18 @@ function memberRole(member) {
 }
 // The three modes report different evidence: actual local request traces,
 // weighted benchmark samples, or per-second challenge summaries.
-function manualFleet(node) {
+function manualFleet(node, ingress = node.type === 'api' && balancerModel.ingress(graph, node.id)) {
   const records = projectJournal().get(node.id) || [];
   const count = trafficModel.sizeOf(node);
   const api = node.type === 'api';
   const machines = Array.from({ length: count }, (_, i) => {
     const m = trafficModel.machine();
     const member = node.cluster?.members[i];
-    m.down = !!node.offline || !!member?.down || i >= count - (node.failed || 0);
+    m.down =
+      !!node.offline ||
+      !!member?.down ||
+      i >= count - (node.failed || 0) ||
+      !!ingress?.config?.down.includes(i);
     m.logs = records.filter((r) =>
       member ? (r.machineId ?? r.machine + 1) === member.id : r.machine === i
     );
@@ -46,9 +50,10 @@ function manualFleet(node) {
   );
   return { machines, peak, avg: 0 };
 }
-function replayJournal(state, node, which) {
+function replayJournal(state, node, which, ingress) {
   const rows = [];
   const machineId = node.cluster?.members[which]?.id;
+  const excluded = ingress?.config?.down.includes(which);
   for (const frame of state.frames.slice(0, state.index + 1)) {
     const host = frame.stats[node.id]?.machines[which];
     if (!host) continue;
@@ -57,9 +62,9 @@ function replayJournal(state, node, which) {
         machine: which,
         machineId,
         time: frame.index * 1000,
-        op: ui.unreachable,
-        level: 'ERROR',
-        detail: ui.instanceOfflineOrNetworkPartition,
+        op: excluded ? ui.lbExcluded : ui.unreachable,
+        level: excluded ? 'INFO' : 'ERROR',
+        detail: excluded ? ui.loadBalancer + ' #' + ingress.id : ui.instanceOfflineOrNetworkPartition,
       });
     for (const sample of host.samples.values()) {
       const s = state.result.samples[sample.index];
@@ -112,7 +117,8 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     direct = proto && !state,
     canConfigure = direct && !examActive() && ['cache', 'redis', 'etcd'].includes(node.type),
     metricsAvailable = (sql || redis || node.type === 'spanner') && !direct;
-  const stat = direct ? manualFleet(node) : current ? current.stats[id] : report.stats[id];
+  const ingress = api && proto && balancerModel.ingress(graph, id);
+  const stat = direct ? manualFleet(node, ingress) : current ? current.stats[id] : report.stats[id];
   const count = trafficModel.sizeOf(node),
     list = stat?.machines || Array.from({ length: count }, trafficModel.machine);
   const peak = stat?.peak ?? 0;
@@ -146,6 +152,10 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       ? proto
         ? ui.hashByBusinessKeyIndependentQueue
         : ui.partitionFunctionRoutingOnePartitionPer
+      : ingress?.config
+      ? (ingress.offline ? ui.lbOffline : ui.loadBalancer) + ' #' + ingress.id +
+        ' · ' + lbStrategyName(ingress.config.strategy) +
+        (ingress.config.strategy === 'hash' ? ' · ' + esc(ingress.config.key) : '')
       : api
       ? ui.roundRobinAllocationSharedEndpointCode
       : proto
@@ -153,12 +163,13 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       : ui.trafficSplitsAccordingToTotalCapacity;
   const display = (m, i) => {
     const [color, label] = trafficModel.health(m, stat?.avg);
+    const excluded = ingress?.config?.down.includes(i);
     const total = m.reads + m.writes;
     const percent = direct ? (total ? m.errors / total : 0) : m.load;
     return `<button class="rackCard ${color}" data-machine="${i}" aria-pressed="false">
      <span class="rackTitle"><img alt="" src="${sprite(node.type)}"><span><b>${
       machineName(i)
-    }</b><small><i></i>${label}</small></span></span>
+    }</b><small><i></i>${excluded ? ui.lbExcluded : label}</small></span></span>
      ${cluster ? '<span class="rackValue">' + memberRole(cluster.members[i]) + '</span>' : ''}
      <span class="rackValue">${direct ? ui.failureRate : ui.load}<strong>${
       total ? pct(percent) : '—'
@@ -167,7 +178,9 @@ function serverFleet(node, state, showShard, chosen, message = '') {
      <span class="rackValue"><small>${
        direct ? fmt(total) + ` ${total === 1 ? ui.singleRequest : ui.requests3}` : fmt(total) + ' RPS'
      }</small><small>${
-      m.down
+      excluded
+        ? '—'
+        : m.down
         ? ui.unreachable
         : direct
         ? m.last
@@ -188,6 +201,8 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       count - healthy
      } ${ui.needAttention}</small></h3><small>${hint}</small>${node.hardware ? '<br><small>' + esc(window.hardwareLab.spec(node)) + '</small>' : ''}</div>
      ${canBuild ? action('buildCluster', ui.mcBuild, true) : ''}
+     ${ingress?.config ? action('fleetBalancer', ui.lbConfigure)
+       : api && direct ? action('fleetBalancer', '+ ' + ui.loadBalancer) : ''}
      ${cluster ? '' : `<div class="scaleControls"><label for="serverCount">${
        node.type === 'spanner' ? ui.spNodes : ui.servers3
      }</label><button id="scaleDown" aria-label="${
@@ -221,6 +236,8 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     ${action('backBelts', ui.backToCanvas2, true)}</div>`
   );
   $('fleetBill').onclick = window.economy.open;
+  if ($('fleetBalancer')) $('fleetBalancer').onclick = () =>
+    ingress?.config ? window.belts.inspect(findNode(ingress.id)) : insertBalancer(node);
   if (canConfigure) $('hostHardware').onclick = () =>
     window.hardwareLab.configure(node, () => serverFleet(node, null, showShard, chosen));
   if (canBuild) $('buildCluster').onclick = () => {
@@ -284,7 +301,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     const rows = direct
       ? m.logs
       : state
-      ? replayJournal(state, node, i)
+      ? replayJournal(state, node, i, ingress)
       : waveRecords.get(node.type + '-' + id + '-' + i) || [];
     logPanel(
       $('machineDetail'),
@@ -394,8 +411,10 @@ function serverFleet(node, state, showShard, chosen, message = '') {
         null,
         showShard,
         latest?.machine ?? selected,
-        latest
+        latest?.machine != null
           ? `${ui.recentRequests} ` + latest.trace + ' → ' + machineName(latest.machine)
+          : latest?.out.lb
+          ? latest.trace + ' · ' + (latest.out.lb.offline ? ui.lbOffline : ui.lbUnavailable)
           : $('response').textContent
       );
     };

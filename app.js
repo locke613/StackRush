@@ -792,7 +792,7 @@ function select(n) {
   if (sourceId === null) {
     if (
       proto
-        ? !['user', 'api', 'redis', 'cache'].includes(n.type)
+        ? !['user', 'lb', 'api', 'redis', 'cache'].includes(n.type)
         : isSql(n.type) || ['etcd', 'spanner'].includes(n.type)
     ) {
       toast(ui.thisStorageNodeIsADestination);
@@ -810,6 +810,8 @@ function select(n) {
     return;
   }
   checkpoint();
+  if (proto && findNode(sourceId).type === 'lb')
+    graph.edges = graph.edges.filter(([a, b]) => !(a === 0 && b === n.id));
   graph.edges.push([sourceId, n.id]);
   commit(ui.connected);
 }
@@ -973,8 +975,8 @@ function shelf(services) {
   $('tiles').innerHTML = (
     proto
       ? services
-        ? ['machine', 'custom', 'redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn', 'spanner']
-        : ['machine', 'api', 'cache', 'db', 'queue']
+        ? ['machine', 'lb', 'custom', 'redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn', 'spanner']
+        : ['machine', 'lb', 'api', 'cache', 'db', 'queue']
       : services
       ? ['redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn', 'spanner']
       : ['lb', 'api', 'cache', 'db', 'limit', 'queue', 'cdn']
@@ -982,7 +984,7 @@ function shelf(services) {
     .map(
       (t) =>
         t === 'machine' ? `<button class="tile" data-type="machine" title="${ui.mcStart}"><img src="${sprite('api')}" draggable="false">${ui.mcMachine}<small>${ui.mcBuild}</small></button>` :
-        `<button class="tile" data-type="${t}" title="${parts[t][4]}"><img src="${sprite(
+        `<button class="tile" data-type="${t}" title="${proto && t === 'lb' ? ui.lbHint : parts[t][4]}"><img src="${sprite(
           t
         )}" draggable="false">${parts[t][0]}<small>${parts[t][1]}</small></button>`
     )
@@ -1092,6 +1094,11 @@ window.addEventListener('pointerup', (e) => {
     const edge = line ? [+line.dataset.a, +line.dataset.b] : null;
     const t = tile.dataset.type;
     const onNode = dest.closest('.node');
+    if (proto && t === 'lb') {
+      const target = onNode ? findNode(+onNode.dataset.id) : edge && findNode(edge[1]);
+      if (target?.type === 'lb') return openBalancer(target);
+      if (target?.type === 'api') return insertBalancer(target);
+    }
     if (proto && t === 'machine' && onNode) {
       const target = findNode(+onNode.dataset.id);
       if (['redis', 'mysql'].includes(adapters[target.type]))

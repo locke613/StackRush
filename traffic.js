@@ -159,8 +159,9 @@ const trafficModel = (() => {
   // Each replay second is an immutable view. Seeking never changes the population.
   function replay(result) {
     const users = audience(result.samples.map((s) => client(s.step.input)));
+    const perPhase = result.samples.length / result.phases.length;
     return result.phases.map((p, index) => {
-      const group = result.samples.slice(index * 6, index * 6 + 6);
+      const group = result.samples.slice(index * perPhase, (index + 1) * perPhase);
       const clients = structuredClone(
         advance(
           users,
@@ -180,14 +181,15 @@ const trafficModel = (() => {
         frame.stats[id] = stat;
       }
       for (const s of group) {
-        const api = s.step.api;
+        const { api, lb } = s.step;
         if (!api) continue;
+        const write = !/^(GET|HEAD) /.test(s.step.path);
         link(
           frame,
           0,
-          api,
+          lb?.id ?? api,
           s.requests,
-          !/^GET|^HEAD/.test(s.step.path),
+          write,
           s.requests - s.ok,
           s.timedOut || 0
         );
@@ -197,7 +199,13 @@ const trafficModel = (() => {
           if (!stat) continue;
           stat.rate += op.visits;
           if (!stat.machines) stat.load += op.demand / 1000;
-          if (op.from != null && op.from !== op.id)
+          if (lb && op.from == null) {
+            // Only forwarded attempts reach the API. A timeout in the LB
+            // queue cannot create a phantom backend request or reply.
+            const forwardedErrors = Math.max(0, op.visits - s.ok);
+            const missing = Math.max(0, op.visits - (s.requests - s.timedOut));
+            link(frame, lb.id, api, op.visits, write, forwardedErrors, missing);
+          } else if (op.from != null && op.from !== op.id && op.id !== lb?.id)
             link(frame, op.from, op.id, op.visits, op.write, op.failures, op.missing || 0);
         }
       }

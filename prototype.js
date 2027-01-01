@@ -442,6 +442,8 @@ function protoReadings() {
     .map(pad)
     .join(':');
   const frames = latest?.traces || [];
+  const ingress = latest?.out.lb;
+  const reachedApi = !ingress || latest.out.workerIndex != null;
   document.querySelectorAll('.node').forEach((b) => {
     const id = +b.dataset.id,
       n = findNode(id);
@@ -450,9 +452,11 @@ function protoReadings() {
       b.querySelector('.userload').textContent = ui.jsonRequest;
       return;
     }
-    const count = n.type === 'api' ? +(latest?.api === id) : frames.filter((t) => t.id === id).length;
+    const count = n.type === 'api' ? +(latest?.api === id && reachedApi) : frames.filter((t) => t.id === id).length;
     b.querySelector('.percent-badge').textContent = n.offline
       ? ui.offline
+      : n.type === 'lb'
+      ? ingress?.id === id ? reachedApi ? '→ M' + pad(latest.out.workerIndex + 1) : '503' : lbShortName(n.balancer.strategy)
       : count
       ? count + ` ${ui.fragment2}`
       : n.type === 'api'
@@ -467,18 +471,20 @@ function protoReadings() {
   document.querySelectorAll('[data-edge]').forEach((g) => {
     const [a, b] = g.dataset.edge.split('-').map(Number);
     const active =
-      !!latest && (a === 0 ? b === latest.api : frames.some((t) => t.from === a && t.id === b));
+      !!latest && (a === 0 ? b === (ingress?.id ?? latest.api)
+        : a === ingress?.id ? reachedApi && b === latest.api
+        : frames.some((t) => t.from === a && t.id === b));
     g.classList.toggle('used', active);
     g.style.opacity = active ? 1 : latest ? 0.32 : 0.75;
   });
   window.belts?.render();
 }
 function prototypeCanLink(a, b) {
+  if (findNode(a).type === 'lb' || findNode(b).type === 'lb' || a === 0)
+    return canLinkIngress(graph, a, b);
   return (
     a !== b &&
-    (a === 0
-      ? findNode(b).type === 'api'
-      : findNode(a).type === 'api'
+    (findNode(a).type === 'api'
       ? !!adapters[findNode(b).type]
       : adapters[findNode(a).type] === 'redis' &&
         ['mysql', 'spanner'].includes(adapters[findNode(b).type]) &&
@@ -488,6 +494,7 @@ function prototypeCanLink(a, b) {
 }
 function addPrototype(type, loc) {
   const api = endpoint().api;
+  if (type === 'lb') return insertBalancer(findNode(api), loc);
   const pos = position(loc?.x ?? (type === 'api' ? 32 : 89), loc?.y ?? (type === 'api' ? 24 : 50));
   if (!pos) return toast(ui.removeAnotherComponentToMakeRoom);
   checkpoint();
@@ -520,11 +527,13 @@ function addPrototype(type, loc) {
 }
 function prototypeEdge(a, b) {
   const target = findNode(b);
+  const lb = target.type === 'lb' ? target : findNode(a).type === 'lb' ? findNode(a) : null;
   openDialog(
     ui.connection,
     '<p>' +
       esc(
-        a
+        lb ? (a ? 'LB #' + a + ' → API #' + b : ui.users2 + ' → LB #' + b) + ' · ' + ui.lbLink
+        : a
           ? adapters[findNode(a).type] === 'redis'
             ? `${ui.readThroughOnAMissGetorload} ` + target.alias + ` ${ui.andFillsTheCachePlainGet}`
             : 'API #' + a + ` ${ui.canCall} ` + target.alias + ui.disconnectingBreaksCallsToThisInstance
@@ -547,6 +556,7 @@ function prototypeEdge(a, b) {
   );
 }
 function prototypeNode(node) {
+  if (node.type === 'lb') return openBalancer(node);
   if (node.type === 'custom') return protocolEditor(node);
   if (!node.id) {
     $('payload').focus();
@@ -567,6 +577,10 @@ function deleteInstance(n) {
   if (n.type === 'api' && !graph.routes.some((r) => r.api !== n.id))
     return toast(ui.keepAtLeastOneApiServer);
   checkpoint();
+  if (n.type === 'lb' && graph.edges.some(([a, b]) => a === 0 && b === n.id)) {
+    const target = graph.edges.find(([a]) => a === n.id)?.[1];
+    if (target) graph.edges.push([0, target]);
+  }
   graph.nodes = graph.nodes.filter((t) => t !== n);
   graph.edges = graph.edges.filter((e) => !e.includes(n.id));
   graph.routes = graph.routes.filter((r) => r.api !== n.id);
@@ -586,6 +600,7 @@ function runWorker(task, design = graph) {
         api,
         blank: !!design.blank,
         setup: design.setup,
+        balancers: balancerModel.routes(design),
         fleets: Object.fromEntries(
           design.nodes.filter((n) => n.type === 'api').map((n) => [n.id, trafficModel.sizeOf(n)])
         ),
@@ -621,6 +636,7 @@ function runWorker(task, design = graph) {
           [
             runtimeSource,
             clusterWorkerSource(),
+            '\nconst balancerModel = (' + createBalancerModel.toString() + ')();\n',
             '\nconst hardwareModel = (' + createHardwareModel.toString() + ')();\n',
             '\nconst pythonSource=',
             JSON.stringify(pythonSource),
@@ -707,7 +723,7 @@ async function sendRequest() {
   try {
     const r = endpoint(),
       requests = reqList($('payload').value, +$('repeat').value);
-    if (!graph.edges.some(([a, b]) => a === 0 && b === r.api)) throw Error(ui.connectTheClientToThisApi);
+    if (!balancerModel.ingress(graph, r.api)) throw Error(ui.connectTheClientToThisApi);
     r.input = $('payload').value;
     persistProject();
     const { responses, traces, audit } = await runWorker({
@@ -765,7 +781,7 @@ function drawResults() {
         ? `${ui.theFirstRequestReadsTheDatabase}<br>${ui.sendItAgainWhichCallsDisappear}`
         : ui.sendARequestToInspectCalls) +
       '</div>'
-    : latest.traces.length
+    : lbTraceRow(out, latest.api) + (latest.traces.length
     ? latest.traces
         .map(
           (t, i) =>
@@ -800,7 +816,8 @@ function drawResults() {
             }</small></button>`
         )
         .join('')
-    : `<div class="empty">${ui.noDownstreamCalls}</div>`;
+    : out.lb ? '' : `<div class="empty">${ui.noDownstreamCalls}</div>`);
+  if ($('lbTrace')) $('lbTrace').onclick = () => historyView(latest);
   document
     .querySelectorAll('[data-call]')
     .forEach((b) => (b.onclick = () => historyView(latest, +b.dataset.call)));
@@ -840,7 +857,7 @@ function historyView(event = latest || events[0], focus = -1) {
       ` ${ui.last100}`,
     `<div class="historyGrid"><div>${rows}</div><div><b>${esc(event.path)}</b><pre>${esc(
       json(event.input)
-    )}</pre>${list}<pre>${esc(json(event.out))}</pre>${action(
+    )}</pre>${event.out.lb ? '<pre>' + esc(lbTraceText(event.out, event.api)) + '</pre>' : ''}${list}<pre>${esc(json(event.out))}</pre>${action(
       'loadRequest',
       ui.loadRequest
     )}</div></div>`
@@ -2281,7 +2298,7 @@ function testStep(step, index) {
   if (!matches.length) fail(`${ui.endpointNotFound} ` + step.route);
   if (matches.length > 1) fail(ui.pleaseSpecifyTheApiIdUsing);
   const r = matches[0];
-  if (!graph.edges.some(([a, b]) => a === 0 && b === r.api))
+  if (!balancerModel.ingress(graph, r.api))
     fail(ui.clientIsDisconnectedFromApi + r.api);
   if (!step.input || typeof step.input !== 'object' || Array.isArray(step.input))
     fail(ui.inputRequiresAJsonObject);
@@ -2459,10 +2476,15 @@ function readDesign(data) {
           ? n.type === 'user'
           : validId(n.id) &&
             typeof n.type === 'string' &&
-            (n.type === 'api' || Object.hasOwn(adapters, n.type)))
+            (n.type === 'api' || n.type === 'lb' || Object.hasOwn(adapters, n.type)))
     );
     check([n.x, n.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 100));
     const out = makeNode(n.type, n.id, n.x, n.y, d);
+    if (n.type === 'lb') {
+      check((n.servers == null || n.servers === 1) && n.shards == null);
+      out.balancer = balancerModel.validate(n.balancer);
+      out.offline = !!n.offline;
+    }
     if (n.id && (n.servers != null || n.shards != null)) {
       const sql = isSql(n.type);
       const count = sql ? n.shards : n.servers;
@@ -2499,19 +2521,22 @@ function readDesign(data) {
   });
   check(ids.get(0) === 'user');
   const origins = new Set();
+  const ingressTargets = new Set();
   const edges = g.edges.map(([a, b]) => {
     check(
       ids.has(a) &&
         ids.has(b) &&
-        (a === 0
-          ? ids.get(b) === 'api'
+        (a === 0 || ids.get(a) === 'lb'
+          ? (ids.get(b) === 'api' || (a === 0 && ids.get(b) === 'lb')) &&
+            !ingressTargets.has(b) && !origins.has(a)
           : ids.get(a) === 'api'
           ? adapters[ids.get(b)]
           : adapters[ids.get(a)] === 'redis' &&
             ['mysql', 'spanner'].includes(adapters[ids.get(b)]) &&
             !origins.has(a))
     );
-    if (adapters[ids.get(a)] === 'redis') origins.add(a);
+    if (a === 0 || ids.get(a) === 'lb') ingressTargets.add(b);
+    if (adapters[ids.get(a)] === 'redis' || ids.get(a) === 'lb') origins.add(a);
     return [a, b];
   });
   const handlers = g.routes.map((r) => {

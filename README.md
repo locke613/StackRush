@@ -12,6 +12,7 @@ Choose **English**, **Simplified Chinese**, or **Japanese** in the header. Engli
 | --- | --- |
 | [Build a cluster](#build-a-cluster) | Start with one machine. Try sharding, replication and failover, then deploy an API. |
 | [Sandbox](#sandbox) | Write an endpoint in JavaScript, Python, or Java. Inspect each service call and its side effects. |
+| [Load balancer](#load-balancer) | Route traffic across API machines, drain a backend, and reproduce a hot key or an ingress outage. |
 | [Cache lab](#cache-lab) | Compare Redis, etcd and direct MySQL under identical requests, then edit any cache handler. |
 | [Design experiments](#design-experiments) | Start from a blank project, define your own workload and checks, and compare versions. |
 | [Protocol lab](#protocol-lab) | Program distributed nodes, break a replicated store and replay the first incorrect read. |
@@ -98,6 +99,20 @@ In a blank project, add Redis. The connection gives the endpoint permission to c
 5. Open **Tests** and run the seven default checks. Expand failures to compare expected and actual results. You can edit and save the test steps to match your own contract.
 
 [Endpoint editor](prototype-editor.png) · [Python editor](python-editor.png)
+
+### Load balancer
+
+Choose an endpoint in **Sandbox**, then click **Services → Load balancer** or drag the component onto an API. StackRush inserts **Users → LB → API** and leaves downstream links intact. Each LB selects a machine within one API fleet. The endpoint still identifies the handler. You can add a separate balancer for another API. **Remove LB** restores the direct connection on a connected path.
+
+Try the following experiment in the URL shortener.
+
+1. Set the API fleet to three machines. **Round robin** sends the next 60 requests evenly across M01, M02 and M03. The colored strip shows the first 12 assignments. Preview uses a copy of the routing state and makes no writes.
+2. Choose **Weighted round robin**, set M01 to 3 and M03 to 1, and switch M02 off. Over 60 requests the preview shows 45 for M01 and 15 for M03. The excluded machine stays provisioned and retains its local data. Switch it on to return it to the pool.
+3. Choose **Key affinity**, enter `slug` and compare **Repeat current JSON** with **60 different keys** and **80% one hot key**. Rendezvous hashing keeps matching values together. Removing a machine remaps its keys. Missing, null or non-scalar fields fall back to round robin.
+4. **Save & send** executes the console payload. Open the trace to see which machine ran the handler. **Service logs** records the routing decision. **View API machines** shows each backend's own request history. Preview traffic choices leave the console payload unchanged.
+5. In **Load & faults**, choose the LB as the target, select **Network Partition**, and run the test with a start of 2 seconds and recovery at 4 seconds. During the outage requests return 503 before the handler runs. Taking the LB offline or excluding every backend has the same effect.
+
+The simulator models one routing instance with a nominal 18,000 RPS ceiling and a 0.25 ms hop. A forwarded request adds an extra payload transfer. Cost includes the LB instance and request operations. The load test replays sampled handler paths and queues incoming traffic by policy. Manual exclusion is immediate. This model omits active health probes, connection draining, automatic retries and redundant LB failover.
 
 ### Connections and handlers
 
@@ -259,7 +274,7 @@ mysql.run("INSERT INTO items VALUES (?, ?)", ["a", 1]);
 
 Setup runs once before the first request on fresh state. The ordinary handler only sees connected clients. Each experimental design gets its own fresh state. The manual session retains data and machine state across batches. A full project data reset makes the next manual request run setup again. Writes made through the SQL console stay in the manual session.
 
-**Machine logic.** JavaScript, Python and Java handlers share a zero-based `machine.index` and up to 8 KiB of `machine.state` per API machine. Access state as a JavaScript object, a Python dictionary or a Java map. Round-robin assignment is independent for each API. A normal return saves local JSON state. A thrown exception discards local mutations, while completed downstream writes remain. Call `machine.work(2)` to charge two extra milliseconds of modeled API compute. The charge is applied at completion and included in the replay's API queue. `sleep(2)` advances virtual time without consuming those compute slots.
+**Machine logic.** JavaScript, Python and Java handlers share a zero-based `machine.index` and up to 8 KiB of `machine.state` per API machine. Access state as a JavaScript object, a Python dictionary or a Java map. Direct requests rotate independently for each API. A connected load balancer selects the machine before the handler runs. A normal return saves local JSON state. A thrown exception discards local mutations, while completed downstream writes remain. Call `machine.work(2)` to charge two extra milliseconds of modeled API compute. The charge is applied at completion and included in the replay's API queue. `sleep(2)` advances virtual time without consuming those compute slots.
 
 **Request sequence.** Each entry has a `route` such as `POST /run` and an `input` object. Add `api` if several API nodes expose the same method and path. Optional `advance` replaces the default clock advance before that request, in seconds. Short lists repeat to fill the selected sample count. A JavaScript generator receives the list as `input` and the sample count as `count`. Its returned array is shared by every design in a run. This example makes every fifth request use a different key.
 
@@ -453,7 +468,7 @@ The three presets use [Spanner replica roles](https://docs.cloud.google.com/span
 
 ## Servers and traces
 
-Click a component to see its servers. Select one to filter its logs. API servers start with three machines and use round robin. **Send request** in the server view executes the current payload and repeat count, so it can write data. The view selects the server that handled the final request. Try a batch of ten and inspect how work was distributed.
+Click a component to see its servers. Select one to filter its logs. The URL shortener starts with three API machines and uses round robin by default. Add a [load balancer](#load-balancer) to change the policy. **Send request** in the server view executes the current payload and repeat count, so it can write data. The view selects the server that handled the final request. Try a batch of ten and inspect how work was distributed.
 
 Use **Build cluster** to edit individual machines in a configured cluster. For services with a simple server count, change the count with **−**, **+**, or the selector and apply. Most components support 1–16 servers. etcd supports 3, 5, or 7 members. Scaling preserves per-server capacity. The component shares code and data across its servers. Changes persist and can be undone. Adding machines can redistribute keys, but a single hot key can still overload one machine.
 
@@ -660,6 +675,7 @@ Edit the source files, then regenerate `StackRush.html` before committing. Open 
 | Area | Files |
 | --- | --- |
 | Canvas, challenges, and sprites | `app.js`, `engine.js`, `policy.js`, `lab.js`, `art.js` |
+| Sandbox load balancing, traffic preview and routing controls | `balancer.js`, `balancerui.js` |
 | Endpoints, test scenarios, service state, and logs | `prototype.js`, `sandbox.js`, `journal.js`, `languages.js` |
 | Endpoint language drafts and built-in implementations | `endpointlang.js`, `cachelab.js`, `machinehandlers.js`, `replicahandlers.js`, `ledgerlang.js`, `interviewlang.js` |
 | Shared workloads, assertions and multi-design reports | `workbench.js`, `trials.js`, `experiment.js`, `comparison.js` |

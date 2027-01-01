@@ -56,8 +56,12 @@ const billingModel = (() => {
       traffic.calls[id] = (traffic.calls[id] || 0) + operations * weight;
     }
     for (const e of batch) {
-      count('api' + e.api);
-      traffic.bytes += new TextEncoder().encode(JSON.stringify([e.input, e.out.body])).length * weight;
+      const lb = e.out.lb;
+      const forwarded = !lb || e.out.workerIndex != null;
+      if (lb) count(lb.id);
+      if (forwarded) count('api' + e.api);
+      const bytes = new TextEncoder().encode(JSON.stringify([e.input, e.out.body])).length;
+      traffic.bytes += bytes * weight * (lb && forwarded ? 2 : 1);
       if (e.out.status >= 200 && e.out.status < 400) traffic.good += weight;
       for (const t of e.traces)
         if (t.id != null) {

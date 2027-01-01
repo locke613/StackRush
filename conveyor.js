@@ -131,11 +131,14 @@ window.belts = (() => {
       }
       const hot = !!stat?.hotspot;
       const count = trafficModel.sizeOf(n);
+      const lb = proto && n.type === 'api' && balancerModel.ingress(graph, id);
+      const excluded = lb?.config?.down.filter((i) => i < count).map((i) => machineLabel(n, i));
       const offline = n.cluster
         ? n.cluster.members.flatMap((member, i) =>
             (f ? stat?.machines?.[i]?.down : n.offline || member.down) ? [machineLabel(n, i)] : []
           )
-        : [];
+        : excluded || [];
+      const status = excluded ? ui.lbExcluded : ui.mcOffline;
       const badge = b.querySelector('.hostCount');
       if (badge) badge.textContent = '×' + count + (offline.length ? ' · ' + offline.length + '↓' : '');
       b.title = (n.alias || parts[n.type][0]) + ' · ' + count + ` ${ui.serversManage}`;
@@ -144,12 +147,12 @@ window.belts = (() => {
       if (hot || offline.length) {
         const caption = hot
           ? (stat.skew >= 1.8 ? ui.hotspot : ui.overload) + ' · ' + machineLabel(n, stat.peak)
-          : (offline.length === 1 ? offline[0] : offline.length + '/' + count) + ' · ' + ui.mcOffline;
+          : (offline.length === 1 ? offline[0] : offline.length + '/' + count) + ' · ' + status;
         b.insertAdjacentHTML('beforeend', '<span class="heatFlag">' + caption + '</span>');
         if (hot) b.title = caption + ` ${ui.viewAllServersAndHotKeys}`;
-        if (offline.length) b.title += ' · ' + ui.mcOffline + ' ' + offline.join(', ');
+        if (offline.length) b.title += ' · ' + status + ' ' + offline.join(', ');
       }
-      if (n.cluster) {
+      if (n.cluster || excluded) {
         b.classList.toggle('down', offline.length === count);
         b.setAttribute('aria-label', b.title);
       }
@@ -163,13 +166,17 @@ window.belts = (() => {
         const bar = b.querySelector('.load b');
         bar.style.width = Math.min(100, v * 100) + '%';
         bar.style.background = loadColor(v);
-        if (!n.cluster)
+        if (!n.cluster && !excluded)
           b.classList.toggle(
             'down',
             f.effects.some((t) => t.id === id && t.kind === 'partition') ||
-              !!(replay.result.config.current && n.offline)
+              !!((n.type === 'lb' || replay.result.config.current) && n.offline)
           );
         if (stat?.machines && !hot && !offline.length) b.title = ui.viewServersAndHotKeys;
+      }
+      if (proto && n.type === 'lb') {
+        b.title = (n.offline ? ui.lbOffline : ui.lbConfigure) + ' · ' + lbStrategyName(n.balancer.strategy);
+        b.setAttribute('aria-label', b.title);
       }
     }
     for (const rail of rails) {
@@ -297,14 +304,19 @@ window.belts = (() => {
     sequence = [];
     if (!motion) return;
     // Bound the animation duration on long batches. Preserve call order and the final request.
-    const selected = batch.slice(-8);
-    const longest = Math.max(...selected.map((e) => e.traces.filter((t) => t.id != null).length));
-    const ms = Math.max(38, Math.min(540, 4900 / (2 * longest + 2)));
-    selected.forEach((e, i) => {
+    const selected = batch.slice(-8).map((e) => {
+      const { lb, workerIndex } = e.out;
+      const hops = ['0-' + (lb?.id ?? e.api)];
+      if (lb && workerIndex != null) hops.push(lb.id + '-' + e.api);
+      return { e, hops, calls: e.traces.filter((t) => t.id != null) };
+    });
+    const longest = Math.max(...selected.map(({ hops, calls }) => calls.length + hops.length));
+    const ms = Math.max(38, Math.min(540, 4900 / (2 * longest)));
+    selected.forEach(({ e, hops, calls }, i) => {
       let at = clock + i * 220;
-      const key = '0-' + e.api,
-        write = !/^(GET|HEAD) /.test(e.path);
-      sequence.push({ key, write, at, ms });
+      const write = !/^(GET|HEAD) /.test(e.path);
+      hops.forEach((key, j) => sequence.push({ key, write, at: at + j * ms, ms }));
+      at += (hops.length - 1) * ms;
       let pending;
       function finishLoad() {
         if (!pending) return;
@@ -318,7 +330,7 @@ window.belts = (() => {
         });
         pending = null;
       }
-      for (const call of e.traces.filter((t) => t.id != null)) {
+      for (const call of calls) {
         if (call.local) continue;
         if (!call.origin) finishLoad();
         at += ms;
@@ -336,7 +348,10 @@ window.belts = (() => {
         }
       }
       finishLoad();
-      sequence.push({ key, at: at + ms, ms, write, back: true, fail: e.out.status >= 400 });
+      for (const key of hops.reverse()) {
+        at += ms;
+        sequence.push({ key, at, ms, write, back: true, fail: e.out.status >= 400 });
+      }
     });
   }
   function reset() {
@@ -756,7 +771,8 @@ window.belts = (() => {
       toast(ui.pleaseWaitForTheCurrentRequest);
       return true;
     }
-    if (node.type === 'custom' && !replay) protocolEditor(node);
+    if (proto && node.type === 'lb') openBalancer(node, replay);
+    else if (node.type === 'custom' && !replay) protocolEditor(node);
     else if (node.type === 'spanner' && !replay) spannerPanel(node, null, showShard);
     else serverFleet(node, replay, showShard);
     return true;

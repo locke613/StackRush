@@ -768,11 +768,51 @@ ${job.source}
       library = job.library
     ) {
       requestIndex = idx;
+      const start = state.time;
+      const assignment = {};
+      // A setup script has no ingress or API machine. Resolve front-door
+      // failures before starting the handler or advancing any machine cursor.
+      const step = job.steps?.[idx];
+      const route = idx >= 0 && (job.balancers?.[caller] ?? step?.lb);
+      let count = idx >= 0 ? job.fleets?.[caller] : null;
+      let selected;
+      if (route && route !== true) {
+        const model = typeof balancerModel !== 'undefined' ? balancerModel : require('./balancer');
+        const config = model.normalize(route.config);
+        const offline =
+          !!route.offline ||
+          !!step?.effects?.some((e) => e.id === route.id && e.kind === 'partition');
+        const lb = { id: route.id, strategy: config.strategy, ms: 0.25, offline };
+        tick(lb.ms);
+        count ??= step?.servers ?? job.idWorkers;
+        if (job.idSource) count = Math.min(count, job.idWorkers);
+        if (!offline) {
+          const cursors = (state.balancers ??= {});
+          if (cursors[route.id]?.api !== caller) cursors[route.id] = { api: caller };
+          selected = model.pick(config, count, payload, cursors[route.id]);
+        }
+        if (offline || selected < 0) {
+          requestIndex = null;
+          return {
+            status: 503,
+            lb,
+            time: start,
+            ms: lb.ms,
+            error: offline ? ui.lbOffline : ui.lbUnavailable,
+          };
+        }
+        if (config.strategy === 'hash') {
+          lb.key = config.key;
+          lb.fallback = !model.hasKey(payload, config.key);
+        }
+        assignment.lb = lb;
+      }
       const pool =
         idx >= 0 && job.idSource
           ? (state.idMachines ??= { cursor: 0, snow: {}, single: {}, block: {} })
           : null;
-      const index = pool ? pool.cursor++ % job.idWorkers : null;
+      const index = pool ? (selected ?? pool.cursor++ % job.idWorkers) : null;
+      if (pool) assignment.idWorker = index;
       if (pool && job.idMode === 'snow' && pool.version !== job.idVersion) {
         pool.snow = {};
         pool.version = job.idVersion;
@@ -784,23 +824,19 @@ ${job.source}
       }
       const slots = pool?.[job.idMode || 'snow'];
       const py = language === 'python';
-      // The setup hook has no machine. Regular requests rotate independently per API.
-      const count = idx >= 0 ? job.fleets?.[caller] : null;
-      const assignment = pool ? { idWorker: index } : {};
       let fleet;
       let binding = '';
       if (Number.isSafeInteger(count) && count > 0) {
         const machines = (state.machines ??= {});
         machines[caller] ??= { cursor: 0, slots: {} };
         fleet = machines[caller];
-        const workerIndex = index ?? fleet.cursor++ % count;
+        const workerIndex = selected ?? index ?? fleet.cursor++ % count;
         assignment.workerIndex = workerIndex;
         const machine = JSON.stringify({ index: workerIndex, state: fleet.slots[workerIndex] || {} });
         binding = `const machine = Object.freeze({...JSON.parse(${JSON.stringify(
           machine
         )}), work: ms=>call(-1,'cpu',[ms])});`;
       }
-      const start = state.time;
       let calls = 0;
       const aborted = new Set();
       const mysqlTransactions = new Set();

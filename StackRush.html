@@ -1527,7 +1527,7 @@ dialog::backdrop {
   }
 }
 .proto #tiles.common {
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(9, minmax(0, 1fr));
 }
 #tiles.common {
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -1735,7 +1735,7 @@ body:not(.proto) #clockBox,
   background: #413762;
 }
 .proto #tiles:not(.common) {
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
 }
 .proto .node.down img {
   filter: grayscale(0.85);
@@ -5639,9 +5639,9 @@ body:not(.proto) #openMachines, #boardLaunch:has(#quickFlow[hidden]) #openMachin
 #mcLab .mcButtons[hidden] {display:none}
 #tiles .tile[data-type=machine] {background:#172f3d;border-color:#386966;color:#86efce}
 #tiles .tile[data-type=machine]:hover {background:#204556;border-color:var(--mint)}
-.proto:not(:has(#interviewStrip:not([hidden]))) #tiles.common {grid-template-columns:repeat(9,minmax(0,1fr))}
+.proto:not(:has(#interviewStrip:not([hidden]))) #tiles.common {grid-template-columns:repeat(10,minmax(0,1fr))}
 .proto:has(#interviewStrip:not([hidden])) #tiles [data-type=machine] {display:none}
-.proto:has(#interviewStrip:not([hidden])) #tiles:not(.common) {grid-template-columns:repeat(4,minmax(0,1fr))}
+.proto:has(#interviewStrip:not([hidden])) #tiles:not(.common) {grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:580px) {
  .proto:not(:has(#interviewStrip:not([hidden]))) #tiles.common {grid-template-columns:repeat(5,minmax(0,1fr))}
 }
@@ -5734,6 +5734,78 @@ body:not(.proto) #openMachines, #boardLaunch:has(#quickFlow[hidden]) #openMachin
   .hwLab .studiofoot button {font-size:12px;padding:8px}
   .hwRates button,.hwPresets button {padding:6px 8px}
   .hwLab .hwPolicy {grid-template-columns:1fr}
+}
+
+/* Sandbox ingress and per-machine routing */
+.proto .tile[data-type=lb] {min-width:0;padding-inline:2px;line-height:1.1;color:var(--mint)}
+.proto .tile[data-type=lb] small {display:none}
+.proto #tiles.common .tile {min-width:0;padding-inline:2px}
+#lbTrace {background:#152c36;border-color:#275752;color:var(--mint)}
+#lbTrace:hover {border-color:var(--mint)}
+#lbLab {font-size:14px}
+#lbLab .lbPath,#lbLab .lbScale,#lbLab .lbTop,#lbLab .lbSwitch {
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap
+}
+#lbLab .lbPath {border-radius:10px;background:#11192f;padding:12px 15px;color:#dce5ff;font:600 14px var(--mono)}
+.lbPath img {width:32px;image-rendering:pixelated}
+.lbPath strong {color:var(--mint)}
+#lbLab .lbPath button {margin-left:auto;font-size:12px;min-height:32px}
+.lbLayout {display:grid;grid-template-columns:minmax(210px,29%) minmax(0,1fr);gap:20px;margin-top:16px}
+#lbLab .lbControls {display:flex;flex-direction:column;gap:14px;padding:16px;background:#202641;border-radius:10px}
+#lbLab .lbControls label {font-size:13px}
+#lbLab .lbControls input:not([type=checkbox]),#lbPolicy {margin-top:6px;width:100%}
+#lbLab .lbHint,#lbLab small,#lbFeedback {display:block;color:#aab9d9;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+#lbLab .lbHint {color:#cfdbfa;min-height:60px}
+#lbLab .lbScale {gap:6px;padding-top:13px;border-top:1px solid #373e5e}
+#lbLab .lbScale span {margin-right:auto;font-size:12px}
+.lbScale b {font:600 15px var(--mono);min-width:19px;text-align:center}
+#lbLab .lbScale button {background:#343e61;border-radius:7px;width:30px;height:30px;font-weight:700}
+#lbLab .lbScale button:hover {background:#574a8a}
+#lbLab button:disabled,#lbLab select:disabled {opacity:.42;cursor:default}
+#lbLab .lbSwitch {cursor:pointer;color:#ffd0d3}
+#lbLab .lbSwitch input {accent-color:#ff728f}
+.lbResults {min-width:0;padding-block:4px}
+.lbTop {justify-content:space-between}
+#lbLab #lbShape {font-size:12px;max-width:100%;padding:6px}
+#lbSequence {display:grid;grid-template-columns:repeat(12,1fr);gap:4px;margin:12px 0}
+#lbSequence b {background:#0f1529;border-radius:5px;padding:9px 0;text-align:center;font:600 12px var(--mono)}
+.lbRow {display:grid;grid-template-columns:48px 72px 62px minmax(100px,1fr) 78px;gap:10px;align-items:center;padding:10px 4px;font:13px var(--mono);border-bottom:1px solid #2b3552}
+.lbRow > :last-child {text-align:right}
+.lbRow b {color:var(--lbTint)}
+.lbRow.excluded {--lbTint:#95a0bc!important;color:#95a0bc}
+#lbLab .lbRow button {border:1px solid #67404f;border-radius:7px;color:#ff9da8;background:#352337;padding:7px;font:600 12px var(--sans,sans-serif)}
+#lbLab .lbRow button[aria-pressed=true] {background:#142f37;border-color:#2f625d;color:var(--mint)}
+#lbLab .lbRow button:hover {border-color:currentColor}
+#lbLab .lbRow select {padding:5px;font-size:12px}
+.lbColumns {color:#aab9d9;font-family:inherit;font-size:12px;line-height:1.2}
+.lbShare {display:grid;grid-template-columns:1fr 38px;align-items:center;gap:6px;text-align:right}
+.lbShare div {border-radius:6px;background:#0e152b;overflow:hidden}
+.lbShare i {height:9px;display:block;border-radius:6px;background:var(--lbTint);transition:width .2s}
+#lbFeedback {color:var(--mint);margin:14px 0 5px;font-size:13px}
+#lbFeedback.red {color:#ff8a9a}
+#lbFeedback.yellow {color:var(--gold)}
+#lbLab .studiofoot button {white-space:nowrap;font-size:13px}
+#lbLab #lbRemove {color:#ff9da8}
+@media(max-width:1000px) {
+  #lbSequence {grid-template-columns:repeat(6,1fr)}
+  .lbRow {grid-template-columns:36px 56px 53px 1fr 58px;gap:5px}
+}
+@media(max-width:810px) {
+  .lbLayout {grid-template-columns:1fr;gap:10px}
+  #lbLab .lbControls {gap:10px;padding:12px}
+  #lbLab .lbHint {min-height:0}
+  #lbLab .lbPath {gap:6px;font-size:12px}
+  #lbLab .lbPath img {width:24px}
+  #lbLab .studiofoot {gap:6px}
+  #lbLab .studiofoot > span {flex-basis:100%}
+  #lbLab .studiofoot button {font-size:12px;padding:6px 8px}
+}
+@media(max-width:580px) {
+  .proto:has(#interviewStrip:not([hidden])) #tiles.common {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .proto #tiles:not(.common) {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .lbShare {grid-template-columns:1fr;font-size:12px}
+  .lbRow {gap:4px;grid-template-columns:32px 48px 47px 1fr 44px}
+  #lbLab .lbRow button {padding:6px 2px}
 }
 
 </style>
@@ -6789,6 +6861,43 @@ const gameMessages = {
   objectStore: ["Object store", "对象存储", "オブジェクト"],
   tuneObjectPathsConnectEtcdFor: ["Tune object paths. Connect etcd for catalog operations.", "作为持久化终点，优化对象路径。可连接 etcd 模拟目录操作。", "オブジェクトパスを調整し、etcd でカタログ操作を試します。"],
   loadBalancer: ["Load balancer", "负载均衡", "負荷分散"],
+  lbConfigure: ["Configure load balancer", "配置负载均衡", "負荷分散の設定"],
+  lbHint: ["Insert a load balancer in front of the selected API fleet.", "在当前 API 集群前插入负载均衡器。", "選択中の API 群の前にロードバランサーを挿入します。"],
+  lbLink: ["Connect Users → LB → API. Each balancer serves one API fleet.", "请连接 用户 → 负载均衡 → API。每个负载均衡器对应一个 API 集群。", "ユーザー → LB → API の順でつないでください。LB ごとに 1 つの API 群を指定できます。"],
+  lbPolicy: ["Routing policy", "分流策略", "振り分け方式"],
+  lbRoundRobin: ["Round robin", "轮询", "ラウンドロビン"],
+  lbWeighted: ["Weighted round robin", "加权轮询", "重み付きラウンドロビン"],
+  lbHash: ["Key affinity", "按字段哈希", "キーによる振り分け"],
+  lbRoundHint: ["Send one request to each available machine in turn.", "依次分配请求，跳过已摘除的机器。", "稼働中のマシンに 1 件ずつ順番に送ります。"],
+  lbWeightHint: ["Set weights from 1 to 10. A machine with weight 3 receives three times as many requests as one with weight 1 over a full cycle.", "权重可设为 1 到 10。在一个完整周期内，权重为 3 的机器接收的请求量是权重为 1 的机器的三倍。", "重みを 1〜10 で指定します。1 周すると重み 3 のマシンは重み 1 のマシンの 3 倍のリクエストを受け取ります。"],
+  lbHashHint: ["Rendezvous hashing keeps equal keys on the same machine. Removing one machine moves only its keys.", "相同的键固定到同一台机器。使用 Rendezvous 哈希，摘除机器时只重新分配它负责的键。", "ランデブーハッシュで同じキーを同じマシンに送ります。切り離したマシンのキーだけが移動します。"],
+  lbKey: ["Request field", "请求字段", "リクエストのフィールド"],
+  lbKeyRequired: ["Enter a JSON field name.", "请填写 JSON 字段名。", "JSON フィールド名を入力してください。"],
+  lbFallback: ["Missing or non-scalar key · Round robin", "字段缺失或值非标量，回退到轮询", "キーなし、または非スカラー値のためラウンドロビンを使用"],
+  lbExcluded: ["Out of rotation", "已摘除", "振り分け対象外"],
+  lbUnavailable: ["No healthy backend", "没有可用的后端机器", "稼働中のバックエンドがありません"],
+  lbOffline: ["Load balancer offline", "负载均衡器离线", "ロードバランサーの停止"],
+  lbFleet: ["View API machines", "查看 API 机器", "API マシンを表示"],
+  lbCount: ["API machines", "API 机器数", "API 台数"],
+  lbLess: ["Remove one API machine", "减少一台 API 机器", "API を 1 台減らす"],
+  lbMore: ["Add one API machine", "增加一台 API 机器", "API を 1 台増やす"],
+  lbPreview: ["Preview · 60 requests", "预览 60 次请求", "60 件のプレビュー"],
+  lbTraffic: ["Preview traffic", "预览流量", "プレビュー用トラフィック"],
+  lbPayload: ["Repeat current JSON", "重复当前 JSON", "現在の JSON を繰り返す"],
+  lbSpread: ["60 different keys", "60 个不同的键", "異なる 60 キー"],
+  lbHot: ["80% one hot key", "80% 访问同一热键", "80% が同じキー"],
+  lbServing: ["In pool", "接收流量", "振り分け"],
+  lbWeight: ["Weight", "权重", "重み"],
+  lbShare: ["Preview share", "预览占比", "予測比率"],
+  lbRecent: ["Recent hits", "近期实发", "直近の件数"],
+  lbIn: ["On", "接入", "有効"],
+  lbOut: ["Off", "摘除", "無効"],
+  lbSingle: ["Add another API machine to split traffic.", "增加一台 API 机器即可分流。", "振り分けるには API をもう 1 台追加してください。"],
+  lbSkew: ["One machine gets all requests. Try different keys or round robin.", "流量全部集中到了一台机器。试试分散键或改用轮询。", "リクエストが 1 台に集中しています。異なるキーかラウンドロビンを試してください。"],
+  lbToggle: ["Toggle a machine to see where its traffic goes.", "点击接入开关，观察流量如何重新分配。", "マシンを切り替えて振り分けの変化を確認できます。"],
+  lbPreviewHelp: ["The strip shows the first 12 routes. Preview sends no requests. Recent hits count routes in the last 100 manual requests.", "上方显示前 12 次路由，预览不会执行接口。近期实发统计最近 100 次手动请求中的分配次数。", "上部に最初の 12 件を表示します。プレビューは送信しません。直近の件数は手動リクエスト 100 件の振り分けを集計します。"],
+  lbRemove: ["Remove LB", "移除负载均衡", "LB を削除"],
+  lbRemoval: ["Removing this balancer restores the direct API connection.", "移除后将恢复用户到 API 的直连。", "削除すると API への直接接続に戻ります。"],
   routing: ["Routing", "路由", "ルーティング"],
   chooseADownstreamInstanceBasedOn: ["Choose a downstream instance based on request fields.", "根据请求字段选择下游实例。", "リクエストのフィールドで接続先を選びます。"],
   apiServer: ["API server", "API 服务", "API サーバー"],
@@ -15423,6 +15532,140 @@ const clusterModel = ((ui) => {
 </script>
     <script>
 'use strict';
+
+// Keep live requests, the routing preview and replay on the same implementation.
+// This factory is also serialized into the standalone sandbox worker.
+function createBalancerModel() {
+  const strategies = ['roundRobin', 'weighted', 'hash'];
+  const validKey = (v) =>
+    typeof v === 'string' && v.length <= 64 && v.trim().length > 0 && !/[\u0000-\u001f]/.test(v);
+  const validWeight = (v) => Number.isInteger(v) && v >= 1 && v <= 10;
+  const validIndex = (v) => Number.isInteger(v) && v >= 0 && v < 16;
+  function normalize(input) {
+    return {
+      strategy: strategies.includes(input?.strategy) ? input.strategy : 'roundRobin',
+      key: validKey(input?.key) ? input.key.trim() : 'slug',
+      weights: Array.from({ length: 16 }, (_, i) => {
+        const weight = input?.weights?.[i];
+        return validWeight(weight) ? weight : 1;
+      }),
+      down: Array.isArray(input?.down)
+        ? [...new Set(input.down.filter(validIndex))].sort((a, b) => a - b)
+        : [],
+    };
+  }
+  function validate(input) {
+    if (
+      !input ||
+      typeof input !== 'object' ||
+      Array.isArray(input) ||
+      Object.keys(input).some((key) => !['strategy', 'key', 'weights', 'down'].includes(key)) ||
+      ('strategy' in input && !strategies.includes(input.strategy)) ||
+      ('key' in input && !validKey(input.key)) ||
+      ('weights' in input &&
+        (!Array.isArray(input.weights) ||
+          input.weights.length > 16 ||
+          !input.weights.every(validWeight))) ||
+      ('down' in input &&
+        (!Array.isArray(input.down) ||
+          input.down.length > 16 ||
+          !input.down.every(validIndex) ||
+          new Set(input.down).size !== input.down.length))
+    )
+      throw Error('INVALID_BALANCER');
+    return normalize(input);
+  }
+
+  // Highest-random-weight (rendezvous) routing. Each machine gets its own
+  // deterministic score, so removing one only moves the keys it owned.
+  function score(seed, i) {
+    let h = seed ^ Math.imul(i + 1, 0x9e3779b9);
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+  function hasKey(input, key) {
+    return (
+      input != null &&
+      Object.hasOwn(input, key) &&
+      ['string', 'number', 'boolean'].includes(typeof input[key])
+    );
+  }
+  function pick(config, count, input, state = {}) {
+    if (!Number.isInteger(count) || count < 1 || count > 16) return -1;
+    const down = config.down || [];
+    if (config.strategy === 'hash' && hasKey(input, config.key)) {
+      const key = JSON.stringify(input[config.key]);
+      let seed = 2166136261;
+      for (let i = 0; i < key.length; i++) seed = Math.imul(seed ^ key.charCodeAt(i), 16777619);
+      let best = -1, selected = -1;
+      for (let i = 0; i < count; i++) {
+        if (down.includes(i)) continue;
+        const rank = score(seed, i);
+        if (rank > best) {
+          selected = i;
+          best = rank;
+        }
+      }
+      return selected;
+    }
+    if (config.strategy === 'weighted') {
+      // Smooth weighted round robin. A changed pool starts with equal credit,
+      // so a restored machine never tries to catch up after a long outage.
+      const weights = Array.from({ length: count }, (_, i) =>
+        down.includes(i) ? 0 : config.weights?.[i] ?? 1
+      );
+      const signature = weights.join(',');
+      if (state.signature !== signature) {
+        state.signature = signature;
+        state.credit = Array(count).fill(0);
+      }
+      let selected = -1, total = 0;
+      for (let i = 0; i < count; i++) {
+        if (!weights[i]) continue;
+        state.credit[i] += weights[i];
+        total += weights[i];
+        if (selected < 0 || state.credit[i] > state.credit[selected]) selected = i;
+      }
+      if (selected >= 0) state.credit[selected] -= total;
+      return selected;
+    }
+    // Also used when a hash field is absent or is not a scalar JSON value.
+    for (let offset = 0; offset < count; offset++) {
+      const i = ((state.cursor || 0) + offset) % count;
+      if (down.includes(i)) continue;
+      state.cursor = (i + 1) % count;
+      return i;
+    }
+    return -1;
+  }
+
+  function ingress(graph, api) {
+    const incoming = graph.edges.find(([, to]) => to === api);
+    if (!incoming) return false;
+    const [id] = incoming;
+    if (id === 0) return true;
+    const lb = graph.nodes?.find((n) => n.id === id && n.type === 'lb');
+    if (!lb || !graph.edges.some(([a, b]) => a === 0 && b === id)) return false;
+    return { id, offline: !!lb.offline, config: normalize(lb.balancer) };
+  }
+  function routes(graph) {
+    const result = {};
+    for (const n of graph.nodes || []) {
+      if (n.type !== 'api') continue;
+      const path = ingress(graph, n.id);
+      if (path && path !== true) result[n.id] = path;
+    }
+    return result;
+  }
+  return { normalize, validate, hasKey, pick, ingress, routes };
+}
+const balancerModel = createBalancerModel();
+if (typeof module !== 'undefined') module.exports = balancerModel;
+
+</script>
+    <script>
+'use strict';
 if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('zh');
 // Cohorts represent simulated audiences, not distinct application accounts.
 const trafficModel = (() => {
@@ -15583,8 +15826,9 @@ const trafficModel = (() => {
   // Each replay second is an immutable view. Seeking never changes the population.
   function replay(result) {
     const users = audience(result.samples.map((s) => client(s.step.input)));
+    const perPhase = result.samples.length / result.phases.length;
     return result.phases.map((p, index) => {
-      const group = result.samples.slice(index * 6, index * 6 + 6);
+      const group = result.samples.slice(index * perPhase, (index + 1) * perPhase);
       const clients = structuredClone(
         advance(
           users,
@@ -15604,14 +15848,15 @@ const trafficModel = (() => {
         frame.stats[id] = stat;
       }
       for (const s of group) {
-        const api = s.step.api;
+        const { api, lb } = s.step;
         if (!api) continue;
+        const write = !/^(GET|HEAD) /.test(s.step.path);
         link(
           frame,
           0,
-          api,
+          lb?.id ?? api,
           s.requests,
-          !/^GET|^HEAD/.test(s.step.path),
+          write,
           s.requests - s.ok,
           s.timedOut || 0
         );
@@ -15621,7 +15866,13 @@ const trafficModel = (() => {
           if (!stat) continue;
           stat.rate += op.visits;
           if (!stat.machines) stat.load += op.demand / 1000;
-          if (op.from != null && op.from !== op.id)
+          if (lb && op.from == null) {
+            // Only forwarded attempts reach the API. A timeout in the LB
+            // queue cannot create a phantom backend request or reply.
+            const forwardedErrors = Math.max(0, op.visits - s.ok);
+            const missing = Math.max(0, op.visits - (s.requests - s.timedOut));
+            link(frame, lb.id, api, op.visits, write, forwardedErrors, missing);
+          } else if (op.from != null && op.from !== op.id && op.id !== lb?.id)
             link(frame, op.from, op.id, op.visits, op.write, op.failures, op.missing || 0);
         }
       }
@@ -17846,11 +18097,51 @@ ${job.source}
       library = job.library
     ) {
       requestIndex = idx;
+      const start = state.time;
+      const assignment = {};
+      // A setup script has no ingress or API machine. Resolve front-door
+      // failures before starting the handler or advancing any machine cursor.
+      const step = job.steps?.[idx];
+      const route = idx >= 0 && (job.balancers?.[caller] ?? step?.lb);
+      let count = idx >= 0 ? job.fleets?.[caller] : null;
+      let selected;
+      if (route && route !== true) {
+        const model = typeof balancerModel !== 'undefined' ? balancerModel : require('./balancer');
+        const config = model.normalize(route.config);
+        const offline =
+          !!route.offline ||
+          !!step?.effects?.some((e) => e.id === route.id && e.kind === 'partition');
+        const lb = { id: route.id, strategy: config.strategy, ms: 0.25, offline };
+        tick(lb.ms);
+        count ??= step?.servers ?? job.idWorkers;
+        if (job.idSource) count = Math.min(count, job.idWorkers);
+        if (!offline) {
+          const cursors = (state.balancers ??= {});
+          if (cursors[route.id]?.api !== caller) cursors[route.id] = { api: caller };
+          selected = model.pick(config, count, payload, cursors[route.id]);
+        }
+        if (offline || selected < 0) {
+          requestIndex = null;
+          return {
+            status: 503,
+            lb,
+            time: start,
+            ms: lb.ms,
+            error: offline ? ui.lbOffline : ui.lbUnavailable,
+          };
+        }
+        if (config.strategy === 'hash') {
+          lb.key = config.key;
+          lb.fallback = !model.hasKey(payload, config.key);
+        }
+        assignment.lb = lb;
+      }
       const pool =
         idx >= 0 && job.idSource
           ? (state.idMachines ??= { cursor: 0, snow: {}, single: {}, block: {} })
           : null;
-      const index = pool ? pool.cursor++ % job.idWorkers : null;
+      const index = pool ? (selected ?? pool.cursor++ % job.idWorkers) : null;
+      if (pool) assignment.idWorker = index;
       if (pool && job.idMode === 'snow' && pool.version !== job.idVersion) {
         pool.snow = {};
         pool.version = job.idVersion;
@@ -17862,23 +18153,19 @@ ${job.source}
       }
       const slots = pool?.[job.idMode || 'snow'];
       const py = language === 'python';
-      // The setup hook has no machine. Regular requests rotate independently per API.
-      const count = idx >= 0 ? job.fleets?.[caller] : null;
-      const assignment = pool ? { idWorker: index } : {};
       let fleet;
       let binding = '';
       if (Number.isSafeInteger(count) && count > 0) {
         const machines = (state.machines ??= {});
         machines[caller] ??= { cursor: 0, slots: {} };
         fleet = machines[caller];
-        const workerIndex = index ?? fleet.cursor++ % count;
+        const workerIndex = selected ?? index ?? fleet.cursor++ % count;
         assignment.workerIndex = workerIndex;
         const machine = JSON.stringify({ index: workerIndex, state: fleet.slots[workerIndex] || {} });
         binding = `const machine = Object.freeze({...JSON.parse(${JSON.stringify(
           machine
         )}), work: ms=>call(-1,'cpu',[ms])});`;
       }
-      const start = state.time;
       let calls = 0;
       const aborted = new Set();
       const mysqlTransactions = new Set();
@@ -19098,12 +19385,35 @@ function recordRequests(batch, audit) {
     const { out, api, path, traces, language } = event;
     const trace = 'R' + String(++traceNumber).padStart(4, '0');
     event.trace = trace;
+    const lb = out.lb;
+    if (lb) {
+      const forwarded = out.workerIndex != null;
+      const policy =
+        lbStrategyName(lb.strategy) +
+        (lb.key ? ' · ' + lb.key : '') +
+        (lb.fallback ? ' → ' + lbStrategyName('roundRobin') : '');
+      const destination = forwarded
+        ? 'API #' + api + ' · M' + pad(out.workerIndex + 1)
+        : lb.offline
+        ? ui.lbOffline
+        : ui.lbUnavailable;
+      appendRecord(
+        lb.id,
+        forwarded ? 'ROUTE' : 'HTTP ' + out.status,
+        policy + ' → ' + destination,
+        forwarded ? 'INFO' : 'ERROR',
+        { trace, path, time: out.time, ms: lb.ms, machine: 0, workerIndex: out.workerIndex }
+      );
+      // A response generated at the balancer never ran on an API machine.
+      if (!forwarded) continue;
+    }
     const machine = out.workerIndex ?? out.idWorker ?? assign(findNode(api));
     event.machine = machine;
     const ctx = { trace, path, machine };
+    const ingressMs = lb?.ms ?? 0;
     appendRecord(api, 'REQUEST', langNames[language] + ' · ' + JSON.stringify(event.input), 'INFO', {
       ...ctx,
-      time: out.time,
+      time: out.time + ingressMs,
     });
     for (const frame of traces) {
       const internal = frame.id == null;
@@ -19208,7 +19518,7 @@ function recordRequests(batch, audit) {
       'HTTP ' + out.status,
       out.error || JSON.stringify(out.body),
       out.status >= 500 ? 'ERROR' : out.status >= 400 ? 'WARN' : 'INFO',
-      { ...ctx, time: out.time + out.ms, ms: out.ms }
+      { ...ctx, time: out.time + out.ms, ms: out.ms - ingressMs }
     );
   }
 }
@@ -19236,7 +19546,7 @@ function logPanel(container, rows, journal = null, note = '') {
   }</p>`;
   const name = (id) => {
     const n = findNode(id);
-    return n?.alias || 'API #' + id;
+    return n?.alias || (n?.type === 'lb' ? ui.loadBalancer : 'API') + ' #' + id;
   };
   function render() {
     const query = $('logSearch').value.toLowerCase(),
@@ -20191,7 +20501,7 @@ function select(n) {
   if (sourceId === null) {
     if (
       proto
-        ? !['user', 'api', 'redis', 'cache'].includes(n.type)
+        ? !['user', 'lb', 'api', 'redis', 'cache'].includes(n.type)
         : isSql(n.type) || ['etcd', 'spanner'].includes(n.type)
     ) {
       toast(ui.thisStorageNodeIsADestination);
@@ -20209,6 +20519,8 @@ function select(n) {
     return;
   }
   checkpoint();
+  if (proto && findNode(sourceId).type === 'lb')
+    graph.edges = graph.edges.filter(([a, b]) => !(a === 0 && b === n.id));
   graph.edges.push([sourceId, n.id]);
   commit(ui.connected);
 }
@@ -20372,8 +20684,8 @@ function shelf(services) {
   $('tiles').innerHTML = (
     proto
       ? services
-        ? ['machine', 'custom', 'redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn', 'spanner']
-        : ['machine', 'api', 'cache', 'db', 'queue']
+        ? ['machine', 'lb', 'custom', 'redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn', 'spanner']
+        : ['machine', 'lb', 'api', 'cache', 'db', 'queue']
       : services
       ? ['redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn', 'spanner']
       : ['lb', 'api', 'cache', 'db', 'limit', 'queue', 'cdn']
@@ -20381,7 +20693,7 @@ function shelf(services) {
     .map(
       (t) =>
         t === 'machine' ? `<button class="tile" data-type="machine" title="${ui.mcStart}"><img src="${sprite('api')}" draggable="false">${ui.mcMachine}<small>${ui.mcBuild}</small></button>` :
-        `<button class="tile" data-type="${t}" title="${parts[t][4]}"><img src="${sprite(
+        `<button class="tile" data-type="${t}" title="${proto && t === 'lb' ? ui.lbHint : parts[t][4]}"><img src="${sprite(
           t
         )}" draggable="false">${parts[t][0]}<small>${parts[t][1]}</small></button>`
     )
@@ -20491,6 +20803,11 @@ window.addEventListener('pointerup', (e) => {
     const edge = line ? [+line.dataset.a, +line.dataset.b] : null;
     const t = tile.dataset.type;
     const onNode = dest.closest('.node');
+    if (proto && t === 'lb') {
+      const target = onNode ? findNode(+onNode.dataset.id) : edge && findNode(edge[1]);
+      if (target?.type === 'lb') return openBalancer(target);
+      if (target?.type === 'api') return insertBalancer(target);
+    }
     if (proto && t === 'machine' && onNode) {
       const target = findNode(+onNode.dataset.id);
       if (['redis', 'mysql'].includes(adapters[target.type]))
@@ -23573,6 +23890,7 @@ if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('z
 const capacityModel = typeof module === 'undefined' ? trafficModel : require('./traffic');
 const routeHash = typeof module === 'undefined' ? stableHash : require('./policy').stableHash;
 const workloadRedis = typeof module === 'undefined' ? redisRouting : require('./redis');
+const workloadBalancer = () => typeof module === 'undefined' ? balancerModel : require('./balancer');
 const faults = {
   none: ui.noFault,
   partition: ui.networkPartition,
@@ -23593,7 +23911,8 @@ const shapes = {
   same: ui.repeatCurrentInput,
 };
 function prepareStep(g, r, input, extra = {}) {
-  if (!r || !g.edges.some(([a, b]) => a === 0 && b === r.api))
+  const ingress = r && workloadBalancer().ingress(g, r.api);
+  if (!ingress)
     return {
       unreachable: r ? ui.userNotConnectedToThisApi : ui.requiredEndpointMissing,
       input,
@@ -23604,13 +23923,21 @@ function prepareStep(g, r, input, extra = {}) {
     language,
     library,
   } = (typeof module === 'undefined' ? languageJob : require('./languages').languageJob)(r, g);
+  const servers = capacityModel.sizeOf(g.nodes?.find((n) => n.id === r.api) || { type: 'api' });
+  if (ingress !== true && g.idLab?.workers < servers) {
+    // An additional API in an ID experiment can have more provisioned hosts
+    // than the set of generator identities that may execute nextId().
+    for (let i = g.idLab.workers; i < servers; i++)
+      if (!ingress.config.down.includes(i)) ingress.config.down.push(i);
+  }
   return {
     handler,
     language,
     library,
     input,
     api: r.api,
-    servers: capacityModel.sizeOf(g.nodes?.find((n) => n.id === r.api) || { type: 'api' }),
+    ...(ingress !== true && { lb: ingress }),
+    servers,
     connected: g.edges.filter(([a]) => a === r.api).map(([, b]) => b),
     ...extra,
   };
@@ -23690,6 +24017,7 @@ function protocolMachine(name, count) {
 }
 function simulatePaths(steps, data, services, config) {
   const perPhase = steps.length / 6;
+  const balancer = workloadBalancer();
   const costs = {
     custom: [1, 1], // one serial handler per machine
     redis: [config.cacheSlots || 24, 1],
@@ -23715,7 +24043,10 @@ function simulatePaths(steps, data, services, config) {
   function provision(id, name, n, slots, price) {
     const type = n.type || n.kind,
       count = capacityModel.sizeOf(n);
-    const members = n.cluster
+    const excluded = n.balancer && new Set(n.balancer.down.filter((i) => i < count));
+    const members = excluded
+      ? count - excluded.size
+      : n.cluster
       ? n.cluster.members.filter((m) => !m.down).length
       : type === 'etcd'
       ? Math.max(0, count - (n.failed || 0))
@@ -23738,6 +24069,7 @@ function simulatePaths(steps, data, services, config) {
     else if (type === 'redis') routers.set(id, workloadRedis.create(count, n.routing));
     r.members = members;
     r.cursor = 0;
+    if (n.balancer) r.routingState = {};
     r.kind = n.kind || type;
     r.machines = Array.from({ length: count }, (_, i) => ({
       free: 0,
@@ -23753,7 +24085,7 @@ function simulatePaths(steps, data, services, config) {
         ...(physical && { hardware: { cpu: 0, disk: 0, network: 0 } }),
         samples: new Map(),
         down:
-          (n.cluster ? n.cluster.members[i].down : i >= members) ||
+          (excluded ? excluded.has(i) : n.cluster ? n.cluster.members[i].down : i >= members) ||
           !!n.offline ||
           !!steps[phase * perPhase]?.effects?.some((e) => e.id === id && e.kind === 'partition'),
       }));
@@ -23771,20 +24103,45 @@ function simulatePaths(steps, data, services, config) {
   }
   const samples = steps.map((step, i) => {
     const out = data.responses[i],
-      trace = data.traces.filter((t) => t.idx === i);
+      lb = step.lb;
     const id = 'api' + (step.api || 0);
     if (!resources[id])
       provision(
         id,
         'API #' + (step.api || 0),
-        { type: 'api', servers: step.servers },
+        { type: 'api', servers: step.servers, balancer: lb?.config },
         config.cpu,
         config.cpu * 0.7
       );
-    const path = [
-      { id, ms: 0.55 + (out.cpuMs || 0), key: step.path, write: !/^(GET|HEAD) /.test(step.path) },
-    ];
+    const path = [];
+    const bytes = new TextEncoder().encode(JSON.stringify([step.input, out.body])).length;
+    const write = !/^(GET|HEAD) /.test(step.path);
     let clock = out.time;
+    let rejected = false;
+    if (lb) {
+      // A separate, queued ingress with a nominal capacity of 18,000 RPS.
+      if (!resources[lb.id])
+        provision(lb.id, ui.loadBalancer + ' #' + lb.id, { type: 'lb', offline: lb.offline }, 4.5, 2);
+      const offline = resources[lb.id].machines[0].phases[step.phase].down || out.lb?.offline;
+      rejected = offline || !resources[id].members;
+      const ms = out.lb?.ms ?? 0.25;
+      path.push({
+        id: lb.id, from: 0, ms, key: step.path, write, bytes,
+        failed: rejected, work: offline ? 0 : ms,
+      });
+      // The sampled worker clock includes the ingress hop before handler execution.
+      clock += out.lb?.ms ?? 0;
+    }
+    if (!rejected) {
+      const api = { id, ms: 0.55 + (out.cpuMs || 0), key: step.path, write };
+      if (lb?.config.strategy === 'hash' && balancer.hasKey(step.input, lb.config.key)) {
+        // A sticky key always selects the same host across this sample's arrivals.
+        api.key = String(step.input[lb.config.key]).slice(0, 96);
+        api.machine = balancer.pick(lb.config, resources[id].machines.length, step.input);
+      }
+      path.push(api);
+    }
+    const trace = rejected ? [] : data.traces.filter((t) => t.idx === i);
     for (const t of trace.filter((t) => t.id != null)) {
       if (t.time > clock) path.push({ ms: t.time - clock });
       const node = hardware.get(t.id);
@@ -23894,12 +24251,14 @@ function simulatePaths(steps, data, services, config) {
       clock = t.time + t.ms;
     }
     const end = out.time + out.ms - (out.cpuMs || 0);
-    if (end > clock) path.push({ ms: end - clock });
-    const bytes = new TextEncoder().encode(JSON.stringify([step.input, out.body])).length;
+    if (!rejected && end > clock) path.push({ ms: end - clock });
+    // A forwarded request and its response traverse both links.
+    if (lb && !rejected) path.push({ id: 'wire', ms: bytes / (config.bandwidth * 125), bytes });
     path.push({ id: 'wire', ms: bytes / (config.bandwidth * 125), bytes });
     return {
       step,
       out,
+      rejected,
       trace,
       path,
       sampleIndex: i,
@@ -24032,7 +24391,7 @@ function simulatePaths(steps, data, services, config) {
       total += e.weight;
       const expected =
         config.scenario === 'absent' ? s.out.status === 404 : s.out.status >= 200 && s.out.status < 400;
-      const success = !timed && s.out.valid !== false && expected;
+      const success = !timed && !s.rejected && s.out.valid !== false && expected;
       if (e.host && !success) {
         e.host.errors += e.weight;
         e.apiSample.errors += e.weight;
@@ -24056,6 +24415,10 @@ function simulatePaths(steps, data, services, config) {
     const r = resources[op.id];
     if (r) {
       let machine = op.machine;
+      // One worker sample can stand for thousands of requests. Route at
+      // dispatch so a round-robin sample doesn't stick to one server.
+      if (r.routingState && machine == null)
+        machine = balancer.pick(s.step.lb.config, r.machines.length, s.step.input, r.routingState);
       if (op.readShard != null) {
         const group = routers.get(op.id).replicas[op.readShard];
         machine = group.indices[group.cursor++ % group.indices.length];
@@ -24250,8 +24613,12 @@ const billingModel = (() => {
       traffic.calls[id] = (traffic.calls[id] || 0) + operations * weight;
     }
     for (const e of batch) {
-      count('api' + e.api);
-      traffic.bytes += new TextEncoder().encode(JSON.stringify([e.input, e.out.body])).length * weight;
+      const lb = e.out.lb;
+      const forwarded = !lb || e.out.workerIndex != null;
+      if (lb) count(lb.id);
+      if (forwarded) count('api' + e.api);
+      const bytes = new TextEncoder().encode(JSON.stringify([e.input, e.out.body])).length;
+      traffic.bytes += bytes * weight * (lb && forwarded ? 2 : 1);
       if (e.out.status >= 200 && e.out.status < 400) traffic.good += weight;
       for (const t of e.traces)
         if (t.id != null) {
@@ -25737,6 +26104,237 @@ function endpointDraft(route, domain) {
 </script>
     <script>
 'use strict';
+
+// A sandbox endpoint already names its API. A balancer chooses a machine
+// within that API, never another handler or a different data connection.
+function canLinkIngress(g, from, to) {
+  const kind = (id) => g.nodes.find((n) => n.id === id)?.type;
+  const incoming = g.edges.find(([, b]) => b === to);
+  if (from === 0) return !incoming && ['lb', 'api'].includes(kind(to));
+  return kind(from) === 'lb' && kind(to) === 'api' &&
+    !g.edges.some(([a]) => a === from) && (!incoming || incoming[0] === 0);
+}
+function lbStrategyName(strategy) {
+  return { roundRobin: ui.lbRoundRobin, weighted: ui.lbWeighted, hash: ui.lbHash }[strategy];
+}
+function lbShortName(strategy) {
+  return { roundRobin: 'RR', weighted: 'WRR', hash: 'HASH' }[strategy];
+}
+function lbTraceText(out, api) {
+  const lb = out.lb;
+  const via = 'LB #' + lb.id + ' · ' + lbStrategyName(lb.strategy);
+  const result = out.workerIndex == null ? '503 · ' + out.error
+    : 'API #' + api + ' · M' + pad(out.workerIndex + 1);
+  const rule = lb.fallback ? ui.lbFallback : lb.key;
+  return via + (rule ? ' · ' + rule : '') + ' → ' + result + ' · ' + lb.ms + ' ms';
+}
+function lbTraceRow(out, api) {
+  if (!out.lb) return '';
+  const routed = out.workerIndex != null;
+  const target = routed ? 'API #' + api + ' · M' + pad(out.workerIndex + 1) : '503';
+  const title = esc(lbTraceText(out, api));
+  return `<button class="callRow" id="lbTrace" title="${title}" aria-label="${title}">
+    <span>LB</span><b>#${out.lb.id} · ${out.lb.fallback ? 'RR*' : lbShortName(out.lb.strategy)} → ${target}</b>
+    <small class="${routed ? 'green' : 'red'}">${out.lb.ms} ms</small></button>`;
+}
+
+function insertBalancer(api, loc) {
+  if (processing) return toast(ui.pleaseWaitForTheCurrentRequest);
+  const upstream = graph.edges.find(([, b]) => b === api.id)?.[0];
+  if (upstream) return openBalancer(findNode(upstream));
+  const client = findNode(0);
+  const pos = position(loc?.x ?? (api.x + client.x) / 2, loc?.y ?? (api.y + client.y) / 2);
+  if (!pos) return toast(ui.removeAnotherComponentToMakeRoom);
+  const id = Math.max(graph.nextId, ...Object.keys(storeState.stores).map((k) => Number(k) + 1));
+  const d = datasets[levelId];
+  const route = endpoint().api === api.id ? endpoint() : graph.routes.find((r) => r.api === api.id);
+  let input = {};
+  try { input = reqList(route.input, 1)[0]; } catch {}
+  const key = ['client_id', 'userId', 'user_id', 'key', d.key, ...Object.keys(input)]
+    .find((k) => balancerModel.hasKey(input, k)) || d.key;
+  const node = makeNode('lb', id, pos.x, pos.y, d);
+  node.balancer = balancerModel.normalize({ key });
+  checkpoint();
+  graph.nextId = id + 1;
+  graph.nodes.push(node);
+  graph.edges = graph.edges.filter(([a, b]) => !(a === 0 && b === api.id));
+  graph.edges.push([0, id], [id, api.id]);
+  latest = null;
+  commit(ui.users2 + ' → LB #' + id + ' → API #' + api.id);
+  openBalancer(node);
+}
+
+// Preview runs on a private copy of the live cursor. It never runs a handler,
+// changes the next request or contributes to usage charges.
+function lbPreview(path, count, inputs, shape, cursor) {
+  const { config, offline } = path;
+  const state = structuredClone(cursor || {});
+  const hits = Array(count).fill(0);
+  const sequence = [];
+  let fallback = 0;
+  for (let i = 0; i < 60; i++) {
+    const input = shape === 'payload' ? inputs[i % inputs.length]
+      : { [config.key]: shape === 'hot' && i % 5 !== 4 ? 'hot' : 'key-' + i };
+    const index = offline ? -1 : balancerModel.pick(config, count, input, state);
+    if (index >= 0) {
+      hits[index]++;
+      if (config.strategy === 'hash' && !balancerModel.hasKey(input, config.key)) fallback++;
+    }
+    if (i < 12) sequence.push(index);
+  }
+  return { hits, sequence, fallback };
+}
+
+function openBalancer(node, replay = null) {
+  if (processing) return toast(ui.pleaseWaitForTheCurrentRequest);
+  const target = graph.edges.find(([a]) => a === node.id)?.[1];
+  const api = target && findNode(target);
+  const connected = graph.edges.some(([a, b]) => a === 0 && b === node.id);
+  const title = '<img src="' + sprite('lb') + '">' + ui.loadBalancer + ' #' + node.id;
+  const remove = () => deleteInstance(node);
+  if (!api || !connected) {
+    openDialog(title, '<p>' + ui.lbLink + '</p><div class="row">' +
+      action('lbRemove', ui.lbRemove) + action('lbConnect', ui.connectService, true) + '</div>', {
+      lbRemove: remove,
+      lbConnect: () => { closeDialog(); setMode('link', connected ? node.id : 0); },
+    });
+    return;
+  }
+  const config = balancerModel.normalize(node.balancer);
+  const route = endpoint().api === api.id ? endpoint() : graph.routes.find((r) => r.api === api.id);
+  let inputs;
+  try { inputs = reqList(route.input, 1); } catch {}
+  const validKey = (key) => !!key && balancerModel.normalize({ key }).key === key;
+  const keys = [...new Set([...(inputs || []).flatMap(Object.keys), ...datasets[levelId].fields])]
+    .filter(validKey).slice(0, 100);
+  const cursor = storeState.balancers?.[node.id];
+  const recent = events.filter((e) => e.out.lb?.id === node.id && e.api === api.id);
+  const frame = replay?.frames[replay.index];
+  const history = frame?.stats[api.id]?.machines;
+  const firstApi = graph.nodes.find((n) => n.type === 'api');
+  const max = graph.idLab && api !== firstApi ? graph.idLab.workers : 16;
+  let count = Math.min(max, trafficModel.sizeOf(api));
+  const machine = (i) => 'M' + pad(i + 1);
+  const tint = (i) => 'hsl(' + (158 + i * 49) % 360 + ' 78% 73%)';
+  const strategies = ['roundRobin', 'weighted', 'hash'].map((k) => [k, lbStrategyName(k)]);
+  const shapes = [['payload', ui.lbPayload], ['spread', ui.lbSpread], ['hot', ui.lbHot]];
+  studio(title,
+    logTabs(ui.routing) + `<div id="detailView"><div id="lbLab">
+      <div class="lbPath"><img src="${sprite('user')}">${ui.users2} → <img src="${sprite('lb')}">LB #${node.id}
+        → <img src="${sprite('api')}">API #${api.id}<strong id="lbActive"></strong>
+        <button class="secondary" id="lbFleet">${ui.lbFleet} ›</button></div>
+      <div class="lbLayout"><section class="lbControls">
+        ${selectField(ui.lbPolicy, 'lbPolicy', strategies, config.strategy)}
+        <label id="lbKeyLabel">${ui.lbKey}<input id="lbKey" list="lbKeys" value="${esc(config.key)}" maxlength="64" required></label>
+        <datalist id="lbKeys">${keys.map((k) => '<option value="' + esc(k) + '"></option>').join('')}</datalist>
+        <div class="lbHint" id="lbHint"></div>
+        <div class="lbScale"><span>${ui.lbCount}</span><button id="lbLess" aria-label="${ui.lbLess}">−</button>
+          <b id="lbCount"></b><button id="lbMore" aria-label="${ui.lbMore}">+</button></div>
+        <label class="lbSwitch"><input type="checkbox" id="lbOffline" ${node.offline ? 'checked' : ''}> ${ui.lbOffline}</label>
+        <small>18,000 RPS · 0.25 ms<br>${esc(route.method + ' ' + route.path)}</small>
+      </section><section class="lbResults">
+        <div class="lbTop"><b>${ui.lbPreview}</b><select aria-label="${ui.lbTraffic}" id="lbShape">${selectOpts(shapes, inputs ? 'payload' : 'spread')}</select></div>
+        <div id="lbSequence"></div>
+        <div class="lbRow lbColumns"><span>API</span><span>${ui.lbServing}</span><span>${ui.lbWeight}</span><span>${ui.lbShare}</span><span>${frame ? ui.replay + ' ' + frame.index + 's' : ui.lbRecent}</span></div>
+        <div id="lbBackends"></div>
+        <div id="lbFeedback" role="status"></div>
+        <small>${ui.lbPreviewHelp}</small>
+      </section></div>
+      <div class="studiofoot"><span>${ui.lbRemoval}</span>${action('lbRemove', ui.lbRemove)}${action('lbSave', ui.save)}${action('lbSend', ui.saveSend, true)}</div>
+    </div></div>`);
+  bindLogs(node.id);
+  if (!inputs) $('lbShape').options[0].disabled = true;
+  function rows() {
+    $('lbCount').textContent = count;
+    $('lbLess').disabled = count === 1;
+    $('lbMore').disabled = count >= max;
+    $('lbBackends').innerHTML = Array.from({ length: count }, (_, i) => {
+      const requests = frame ? (history?.[i]?.reads || 0) + (history?.[i]?.writes || 0)
+        : recent.filter((e) => e.out.workerIndex === i).length;
+      return `<div class="lbRow" style="--lbTint:${tint(i)}" id="lbRow${i}">
+        <b>${machine(i)}</b>
+        <button data-lb-host="${i}" aria-label="${machine(i)} · ${ui.lbServing}"></button>
+        <select data-lb-weight="${i}" aria-label="${machine(i)} · ${ui.lbWeight}">${selectOpts(Array.from({ length: 10 }, (_, j) => j + 1), config.weights[i])}</select>
+        <div class="lbShare"><div><i></i></div><span></span></div>
+        <span>${fmt(requests)}</span></div>`;
+    }).join('');
+    $('lbBackends').querySelectorAll('[data-lb-host]').forEach((el) => {
+      el.onclick = () => {
+        const i = +el.dataset.lbHost;
+        config.down = config.down.includes(i) ? config.down.filter((n) => n !== i) : [...config.down, i];
+        render();
+      };
+    });
+    $('lbBackends').querySelectorAll('[data-lb-weight]').forEach((el) => {
+      el.onchange = () => { config.weights[+el.dataset.lbWeight] = +el.value; render(); };
+    });
+    render();
+  }
+  function render() {
+    const mode = config.strategy = $('lbPolicy').value;
+    const offline = $('lbOffline').checked;
+    const key = $('lbKey').value.trim();
+    const valid = mode !== 'hash' || validKey(key);
+    if (validKey(key)) config.key = key;
+    $('lbKeyLabel').hidden = mode !== 'hash';
+    $('lbHint').textContent = { roundRobin: ui.lbRoundHint, weighted: ui.lbWeightHint, hash: ui.lbHashHint }[mode];
+    const { hits, sequence, fallback } = lbPreview(
+      { config, offline }, count, inputs, $('lbShape').value, cursor?.api === api.id ? cursor : null
+    );
+    const alive = count - config.down.filter((i) => i < count).length;
+    $('lbActive').textContent = (offline ? 0 : alive) + ' / ' + count;
+    $('lbSequence').innerHTML = sequence.map((i) =>
+      i < 0 ? '<b class="red">503</b>' : '<b style="color:' + tint(i) + '">' + machine(i) + '</b>'
+    ).join('');
+    hits.forEach((value, i) => {
+      const row = $('lbRow' + i);
+      const on = !config.down.includes(i);
+      const button = row.querySelector('button');
+      button.setAttribute('aria-pressed', String(on));
+      button.textContent = on ? ui.lbIn : ui.lbOut;
+      button.title = on ? ui.lbExcluded : ui.lbServing;
+      row.querySelector('select').disabled = !on || mode !== 'weighted';
+      row.classList.toggle('excluded', !on || offline);
+      const share = Math.round(100 * value / 60);
+      row.querySelector('i').style.width = share + '%';
+      row.querySelector('.lbShare span').textContent = share + '%';
+    });
+    $('lbSave').disabled = $('lbSend').disabled = !valid;
+    const note = $('lbFeedback');
+    note.className = !valid || !alive || offline ? 'red' : fallback ? 'yellow' : '';
+    note.textContent = !valid ? ui.lbKeyRequired : offline ? '503 · ' + ui.lbOffline
+      : !alive ? '503 · ' + ui.lbUnavailable : fallback ? ui.lbFallback + ' · ' + fallback + '/60'
+      : count === 1 ? ui.lbSingle : Math.max(...hits) === 60 ? ui.lbSkew : ui.lbToggle;
+  }
+  function apply(send) {
+    if (processing) return toast(ui.pleaseWaitForTheCurrentRequest);
+    const next = balancerModel.validate(config);
+    checkpoint();
+    node.balancer = next;
+    node.offline = $('lbOffline').checked;
+    if (count !== Math.min(max, trafficModel.sizeOf(api))) trafficModel.resize(api, count);
+    activeEndpoint = route.id;
+    latest = null;
+    closeDialog();
+    const message = 'LB #' + node.id + ' · ' + lbStrategyName(config.strategy) + ' → API #' + api.id;
+    appendRecord(node.id, 'CONFIG', message);
+    commit(message);
+    if (send) sendRequest();
+  }
+  $('lbPolicy').onchange = $('lbShape').onchange = $('lbOffline').onchange = render;
+  $('lbKey').oninput = render;
+  $('lbMore').onclick = () => { if (count < max) { count++; rows(); } };
+  $('lbLess').onclick = () => { if (count > 1) { count--; rows(); } };
+  $('lbRemove').onclick = remove;
+  $('lbFleet').onclick = () => window.belts.inspect(api);
+  $('lbSave').onclick = () => apply(false);
+  $('lbSend').onclick = () => apply(true);
+  rows();
+}
+
+</script>
+    <script>
+'use strict';
 const projectRegistry = load('projectsV1', [{ id: 'demo', title: ui.urlShortener }]);
 if (!projectRegistry.some((p) => p.id === 'snapshots'))
   projectRegistry.push({ id: 'snapshots', title: ui.snapshotCommits, domain: 0, snapshot: true });
@@ -26180,6 +26778,8 @@ function protoReadings() {
     .map(pad)
     .join(':');
   const frames = latest?.traces || [];
+  const ingress = latest?.out.lb;
+  const reachedApi = !ingress || latest.out.workerIndex != null;
   document.querySelectorAll('.node').forEach((b) => {
     const id = +b.dataset.id,
       n = findNode(id);
@@ -26188,9 +26788,11 @@ function protoReadings() {
       b.querySelector('.userload').textContent = ui.jsonRequest;
       return;
     }
-    const count = n.type === 'api' ? +(latest?.api === id) : frames.filter((t) => t.id === id).length;
+    const count = n.type === 'api' ? +(latest?.api === id && reachedApi) : frames.filter((t) => t.id === id).length;
     b.querySelector('.percent-badge').textContent = n.offline
       ? ui.offline
+      : n.type === 'lb'
+      ? ingress?.id === id ? reachedApi ? '→ M' + pad(latest.out.workerIndex + 1) : '503' : lbShortName(n.balancer.strategy)
       : count
       ? count + ` ${ui.fragment2}`
       : n.type === 'api'
@@ -26205,18 +26807,20 @@ function protoReadings() {
   document.querySelectorAll('[data-edge]').forEach((g) => {
     const [a, b] = g.dataset.edge.split('-').map(Number);
     const active =
-      !!latest && (a === 0 ? b === latest.api : frames.some((t) => t.from === a && t.id === b));
+      !!latest && (a === 0 ? b === (ingress?.id ?? latest.api)
+        : a === ingress?.id ? reachedApi && b === latest.api
+        : frames.some((t) => t.from === a && t.id === b));
     g.classList.toggle('used', active);
     g.style.opacity = active ? 1 : latest ? 0.32 : 0.75;
   });
   window.belts?.render();
 }
 function prototypeCanLink(a, b) {
+  if (findNode(a).type === 'lb' || findNode(b).type === 'lb' || a === 0)
+    return canLinkIngress(graph, a, b);
   return (
     a !== b &&
-    (a === 0
-      ? findNode(b).type === 'api'
-      : findNode(a).type === 'api'
+    (findNode(a).type === 'api'
       ? !!adapters[findNode(b).type]
       : adapters[findNode(a).type] === 'redis' &&
         ['mysql', 'spanner'].includes(adapters[findNode(b).type]) &&
@@ -26226,6 +26830,7 @@ function prototypeCanLink(a, b) {
 }
 function addPrototype(type, loc) {
   const api = endpoint().api;
+  if (type === 'lb') return insertBalancer(findNode(api), loc);
   const pos = position(loc?.x ?? (type === 'api' ? 32 : 89), loc?.y ?? (type === 'api' ? 24 : 50));
   if (!pos) return toast(ui.removeAnotherComponentToMakeRoom);
   checkpoint();
@@ -26258,11 +26863,13 @@ function addPrototype(type, loc) {
 }
 function prototypeEdge(a, b) {
   const target = findNode(b);
+  const lb = target.type === 'lb' ? target : findNode(a).type === 'lb' ? findNode(a) : null;
   openDialog(
     ui.connection,
     '<p>' +
       esc(
-        a
+        lb ? (a ? 'LB #' + a + ' → API #' + b : ui.users2 + ' → LB #' + b) + ' · ' + ui.lbLink
+        : a
           ? adapters[findNode(a).type] === 'redis'
             ? `${ui.readThroughOnAMissGetorload} ` + target.alias + ` ${ui.andFillsTheCachePlainGet}`
             : 'API #' + a + ` ${ui.canCall} ` + target.alias + ui.disconnectingBreaksCallsToThisInstance
@@ -26285,6 +26892,7 @@ function prototypeEdge(a, b) {
   );
 }
 function prototypeNode(node) {
+  if (node.type === 'lb') return openBalancer(node);
   if (node.type === 'custom') return protocolEditor(node);
   if (!node.id) {
     $('payload').focus();
@@ -26305,6 +26913,10 @@ function deleteInstance(n) {
   if (n.type === 'api' && !graph.routes.some((r) => r.api !== n.id))
     return toast(ui.keepAtLeastOneApiServer);
   checkpoint();
+  if (n.type === 'lb' && graph.edges.some(([a, b]) => a === 0 && b === n.id)) {
+    const target = graph.edges.find(([a]) => a === n.id)?.[1];
+    if (target) graph.edges.push([0, target]);
+  }
   graph.nodes = graph.nodes.filter((t) => t !== n);
   graph.edges = graph.edges.filter((e) => !e.includes(n.id));
   graph.routes = graph.routes.filter((r) => r.api !== n.id);
@@ -26324,6 +26936,7 @@ function runWorker(task, design = graph) {
         api,
         blank: !!design.blank,
         setup: design.setup,
+        balancers: balancerModel.routes(design),
         fleets: Object.fromEntries(
           design.nodes.filter((n) => n.type === 'api').map((n) => [n.id, trafficModel.sizeOf(n)])
         ),
@@ -26359,6 +26972,7 @@ function runWorker(task, design = graph) {
           [
             runtimeSource,
             clusterWorkerSource(),
+            '\nconst balancerModel = (' + createBalancerModel.toString() + ')();\n',
             '\nconst hardwareModel = (' + createHardwareModel.toString() + ')();\n',
             '\nconst pythonSource=',
             JSON.stringify(pythonSource),
@@ -26445,7 +27059,7 @@ async function sendRequest() {
   try {
     const r = endpoint(),
       requests = reqList($('payload').value, +$('repeat').value);
-    if (!graph.edges.some(([a, b]) => a === 0 && b === r.api)) throw Error(ui.connectTheClientToThisApi);
+    if (!balancerModel.ingress(graph, r.api)) throw Error(ui.connectTheClientToThisApi);
     r.input = $('payload').value;
     persistProject();
     const { responses, traces, audit } = await runWorker({
@@ -26503,7 +27117,7 @@ function drawResults() {
         ? `${ui.theFirstRequestReadsTheDatabase}<br>${ui.sendItAgainWhichCallsDisappear}`
         : ui.sendARequestToInspectCalls) +
       '</div>'
-    : latest.traces.length
+    : lbTraceRow(out, latest.api) + (latest.traces.length
     ? latest.traces
         .map(
           (t, i) =>
@@ -26538,7 +27152,8 @@ function drawResults() {
             }</small></button>`
         )
         .join('')
-    : `<div class="empty">${ui.noDownstreamCalls}</div>`;
+    : out.lb ? '' : `<div class="empty">${ui.noDownstreamCalls}</div>`);
+  if ($('lbTrace')) $('lbTrace').onclick = () => historyView(latest);
   document
     .querySelectorAll('[data-call]')
     .forEach((b) => (b.onclick = () => historyView(latest, +b.dataset.call)));
@@ -26578,7 +27193,7 @@ function historyView(event = latest || events[0], focus = -1) {
       ` ${ui.last100}`,
     `<div class="historyGrid"><div>${rows}</div><div><b>${esc(event.path)}</b><pre>${esc(
       json(event.input)
-    )}</pre>${list}<pre>${esc(json(event.out))}</pre>${action(
+    )}</pre>${event.out.lb ? '<pre>' + esc(lbTraceText(event.out, event.api)) + '</pre>' : ''}${list}<pre>${esc(json(event.out))}</pre>${action(
       'loadRequest',
       ui.loadRequest
     )}</div></div>`
@@ -28019,7 +28634,7 @@ function testStep(step, index) {
   if (!matches.length) fail(`${ui.endpointNotFound} ` + step.route);
   if (matches.length > 1) fail(ui.pleaseSpecifyTheApiIdUsing);
   const r = matches[0];
-  if (!graph.edges.some(([a, b]) => a === 0 && b === r.api))
+  if (!balancerModel.ingress(graph, r.api))
     fail(ui.clientIsDisconnectedFromApi + r.api);
   if (!step.input || typeof step.input !== 'object' || Array.isArray(step.input))
     fail(ui.inputRequiresAJsonObject);
@@ -28197,10 +28812,15 @@ function readDesign(data) {
           ? n.type === 'user'
           : validId(n.id) &&
             typeof n.type === 'string' &&
-            (n.type === 'api' || Object.hasOwn(adapters, n.type)))
+            (n.type === 'api' || n.type === 'lb' || Object.hasOwn(adapters, n.type)))
     );
     check([n.x, n.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 100));
     const out = makeNode(n.type, n.id, n.x, n.y, d);
+    if (n.type === 'lb') {
+      check((n.servers == null || n.servers === 1) && n.shards == null);
+      out.balancer = balancerModel.validate(n.balancer);
+      out.offline = !!n.offline;
+    }
     if (n.id && (n.servers != null || n.shards != null)) {
       const sql = isSql(n.type);
       const count = sql ? n.shards : n.servers;
@@ -28237,19 +28857,22 @@ function readDesign(data) {
   });
   check(ids.get(0) === 'user');
   const origins = new Set();
+  const ingressTargets = new Set();
   const edges = g.edges.map(([a, b]) => {
     check(
       ids.has(a) &&
         ids.has(b) &&
-        (a === 0
-          ? ids.get(b) === 'api'
+        (a === 0 || ids.get(a) === 'lb'
+          ? (ids.get(b) === 'api' || (a === 0 && ids.get(b) === 'lb')) &&
+            !ingressTargets.has(b) && !origins.has(a)
           : ids.get(a) === 'api'
           ? adapters[ids.get(b)]
           : adapters[ids.get(a)] === 'redis' &&
             ['mysql', 'spanner'].includes(adapters[ids.get(b)]) &&
             !origins.has(a))
     );
-    if (adapters[ids.get(a)] === 'redis') origins.add(a);
+    if (a === 0 || ids.get(a) === 'lb') ingressTargets.add(b);
+    if (adapters[ids.get(a)] === 'redis' || ids.get(a) === 'lb') origins.add(a);
     return [a, b];
   });
   const handlers = g.routes.map((r) => {
@@ -28585,6 +29208,7 @@ function benchmarkForm() {
   if (!graph.routes.some((r) => r.id === c.route)) c.route = endpoint().id;
   const routes = graph.routes.map((r) => [r.id, r.method + ' ' + r.path + ' · API #' + r.api]);
   const services = servicesFor().map((n) => [n.id, n.alias]);
+  for (const n of graph.nodes) if (n.type === 'lb') services.push([n.id, 'LB #' + n.id]);
   arenaPage(
     ui.loadTestFaultInjection,
     `<div class="benchLayout"><section>
@@ -28668,6 +29292,15 @@ function benchmarkForm() {
     draw();
   };
   const draw = () => {
+    for (const [target, fault] of [
+      [$('benchTarget'), $('benchFault')],
+      ...Array.from(document.querySelectorAll('.faultWindow'), (box) => box.querySelectorAll('select')),
+    ]) {
+      const lb = findNode(+target.value)?.type === 'lb';
+      for (const option of fault.options)
+        option.disabled = lb && !['none', 'partition', 'duplicate'].includes(option.value);
+      if (fault.selectedOptions[0]?.disabled) fault.value = 'partition';
+    }
     $('addFault').hidden = scheduled().length >= 4;
     $('benchSecond').disabled = $('benchShape').value !== 'mixed';
     $('benchState').disabled = $('benchShape').value === 'cold';
@@ -28893,6 +29526,7 @@ function benchmarkReport(result) {
       ' ms</small><pre>' +
       esc(json(s.step.input).slice(0, 700)) +
       '\n' +
+      (s.out.lb ? esc(lbTraceText(s.out, s.step.api)) + '\n' : '') +
       s.trace
         .map((t) =>
           esc(
@@ -31115,14 +31749,18 @@ function memberRole(member) {
 }
 // The three modes report different evidence: actual local request traces,
 // weighted benchmark samples, or per-second challenge summaries.
-function manualFleet(node) {
+function manualFleet(node, ingress = node.type === 'api' && balancerModel.ingress(graph, node.id)) {
   const records = projectJournal().get(node.id) || [];
   const count = trafficModel.sizeOf(node);
   const api = node.type === 'api';
   const machines = Array.from({ length: count }, (_, i) => {
     const m = trafficModel.machine();
     const member = node.cluster?.members[i];
-    m.down = !!node.offline || !!member?.down || i >= count - (node.failed || 0);
+    m.down =
+      !!node.offline ||
+      !!member?.down ||
+      i >= count - (node.failed || 0) ||
+      !!ingress?.config?.down.includes(i);
     m.logs = records.filter((r) =>
       member ? (r.machineId ?? r.machine + 1) === member.id : r.machine === i
     );
@@ -31152,9 +31790,10 @@ function manualFleet(node) {
   );
   return { machines, peak, avg: 0 };
 }
-function replayJournal(state, node, which) {
+function replayJournal(state, node, which, ingress) {
   const rows = [];
   const machineId = node.cluster?.members[which]?.id;
+  const excluded = ingress?.config?.down.includes(which);
   for (const frame of state.frames.slice(0, state.index + 1)) {
     const host = frame.stats[node.id]?.machines[which];
     if (!host) continue;
@@ -31163,9 +31802,9 @@ function replayJournal(state, node, which) {
         machine: which,
         machineId,
         time: frame.index * 1000,
-        op: ui.unreachable,
-        level: 'ERROR',
-        detail: ui.instanceOfflineOrNetworkPartition,
+        op: excluded ? ui.lbExcluded : ui.unreachable,
+        level: excluded ? 'INFO' : 'ERROR',
+        detail: excluded ? ui.loadBalancer + ' #' + ingress.id : ui.instanceOfflineOrNetworkPartition,
       });
     for (const sample of host.samples.values()) {
       const s = state.result.samples[sample.index];
@@ -31218,7 +31857,8 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     direct = proto && !state,
     canConfigure = direct && !examActive() && ['cache', 'redis', 'etcd'].includes(node.type),
     metricsAvailable = (sql || redis || node.type === 'spanner') && !direct;
-  const stat = direct ? manualFleet(node) : current ? current.stats[id] : report.stats[id];
+  const ingress = api && proto && balancerModel.ingress(graph, id);
+  const stat = direct ? manualFleet(node, ingress) : current ? current.stats[id] : report.stats[id];
   const count = trafficModel.sizeOf(node),
     list = stat?.machines || Array.from({ length: count }, trafficModel.machine);
   const peak = stat?.peak ?? 0;
@@ -31252,6 +31892,10 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       ? proto
         ? ui.hashByBusinessKeyIndependentQueue
         : ui.partitionFunctionRoutingOnePartitionPer
+      : ingress?.config
+      ? (ingress.offline ? ui.lbOffline : ui.loadBalancer) + ' #' + ingress.id +
+        ' · ' + lbStrategyName(ingress.config.strategy) +
+        (ingress.config.strategy === 'hash' ? ' · ' + esc(ingress.config.key) : '')
       : api
       ? ui.roundRobinAllocationSharedEndpointCode
       : proto
@@ -31259,12 +31903,13 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       : ui.trafficSplitsAccordingToTotalCapacity;
   const display = (m, i) => {
     const [color, label] = trafficModel.health(m, stat?.avg);
+    const excluded = ingress?.config?.down.includes(i);
     const total = m.reads + m.writes;
     const percent = direct ? (total ? m.errors / total : 0) : m.load;
     return `<button class="rackCard ${color}" data-machine="${i}" aria-pressed="false">
      <span class="rackTitle"><img alt="" src="${sprite(node.type)}"><span><b>${
       machineName(i)
-    }</b><small><i></i>${label}</small></span></span>
+    }</b><small><i></i>${excluded ? ui.lbExcluded : label}</small></span></span>
      ${cluster ? '<span class="rackValue">' + memberRole(cluster.members[i]) + '</span>' : ''}
      <span class="rackValue">${direct ? ui.failureRate : ui.load}<strong>${
       total ? pct(percent) : '—'
@@ -31273,7 +31918,9 @@ function serverFleet(node, state, showShard, chosen, message = '') {
      <span class="rackValue"><small>${
        direct ? fmt(total) + ` ${total === 1 ? ui.singleRequest : ui.requests3}` : fmt(total) + ' RPS'
      }</small><small>${
-      m.down
+      excluded
+        ? '—'
+        : m.down
         ? ui.unreachable
         : direct
         ? m.last
@@ -31294,6 +31941,8 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       count - healthy
      } ${ui.needAttention}</small></h3><small>${hint}</small>${node.hardware ? '<br><small>' + esc(window.hardwareLab.spec(node)) + '</small>' : ''}</div>
      ${canBuild ? action('buildCluster', ui.mcBuild, true) : ''}
+     ${ingress?.config ? action('fleetBalancer', ui.lbConfigure)
+       : api && direct ? action('fleetBalancer', '+ ' + ui.loadBalancer) : ''}
      ${cluster ? '' : `<div class="scaleControls"><label for="serverCount">${
        node.type === 'spanner' ? ui.spNodes : ui.servers3
      }</label><button id="scaleDown" aria-label="${
@@ -31327,6 +31976,8 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     ${action('backBelts', ui.backToCanvas2, true)}</div>`
   );
   $('fleetBill').onclick = window.economy.open;
+  if ($('fleetBalancer')) $('fleetBalancer').onclick = () =>
+    ingress?.config ? window.belts.inspect(findNode(ingress.id)) : insertBalancer(node);
   if (canConfigure) $('hostHardware').onclick = () =>
     window.hardwareLab.configure(node, () => serverFleet(node, null, showShard, chosen));
   if (canBuild) $('buildCluster').onclick = () => {
@@ -31390,7 +32041,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     const rows = direct
       ? m.logs
       : state
-      ? replayJournal(state, node, i)
+      ? replayJournal(state, node, i, ingress)
       : waveRecords.get(node.type + '-' + id + '-' + i) || [];
     logPanel(
       $('machineDetail'),
@@ -31500,8 +32151,10 @@ function serverFleet(node, state, showShard, chosen, message = '') {
         null,
         showShard,
         latest?.machine ?? selected,
-        latest
+        latest?.machine != null
           ? `${ui.recentRequests} ` + latest.trace + ' → ' + machineName(latest.machine)
+          : latest?.out.lb
+          ? latest.trace + ' · ' + (latest.out.lb.offline ? ui.lbOffline : ui.lbUnavailable)
           : $('response').textContent
       );
     };
@@ -31643,11 +32296,14 @@ window.belts = (() => {
       }
       const hot = !!stat?.hotspot;
       const count = trafficModel.sizeOf(n);
+      const lb = proto && n.type === 'api' && balancerModel.ingress(graph, id);
+      const excluded = lb?.config?.down.filter((i) => i < count).map((i) => machineLabel(n, i));
       const offline = n.cluster
         ? n.cluster.members.flatMap((member, i) =>
             (f ? stat?.machines?.[i]?.down : n.offline || member.down) ? [machineLabel(n, i)] : []
           )
-        : [];
+        : excluded || [];
+      const status = excluded ? ui.lbExcluded : ui.mcOffline;
       const badge = b.querySelector('.hostCount');
       if (badge) badge.textContent = '×' + count + (offline.length ? ' · ' + offline.length + '↓' : '');
       b.title = (n.alias || parts[n.type][0]) + ' · ' + count + ` ${ui.serversManage}`;
@@ -31656,12 +32312,12 @@ window.belts = (() => {
       if (hot || offline.length) {
         const caption = hot
           ? (stat.skew >= 1.8 ? ui.hotspot : ui.overload) + ' · ' + machineLabel(n, stat.peak)
-          : (offline.length === 1 ? offline[0] : offline.length + '/' + count) + ' · ' + ui.mcOffline;
+          : (offline.length === 1 ? offline[0] : offline.length + '/' + count) + ' · ' + status;
         b.insertAdjacentHTML('beforeend', '<span class="heatFlag">' + caption + '</span>');
         if (hot) b.title = caption + ` ${ui.viewAllServersAndHotKeys}`;
-        if (offline.length) b.title += ' · ' + ui.mcOffline + ' ' + offline.join(', ');
+        if (offline.length) b.title += ' · ' + status + ' ' + offline.join(', ');
       }
-      if (n.cluster) {
+      if (n.cluster || excluded) {
         b.classList.toggle('down', offline.length === count);
         b.setAttribute('aria-label', b.title);
       }
@@ -31675,13 +32331,17 @@ window.belts = (() => {
         const bar = b.querySelector('.load b');
         bar.style.width = Math.min(100, v * 100) + '%';
         bar.style.background = loadColor(v);
-        if (!n.cluster)
+        if (!n.cluster && !excluded)
           b.classList.toggle(
             'down',
             f.effects.some((t) => t.id === id && t.kind === 'partition') ||
-              !!(replay.result.config.current && n.offline)
+              !!((n.type === 'lb' || replay.result.config.current) && n.offline)
           );
         if (stat?.machines && !hot && !offline.length) b.title = ui.viewServersAndHotKeys;
+      }
+      if (proto && n.type === 'lb') {
+        b.title = (n.offline ? ui.lbOffline : ui.lbConfigure) + ' · ' + lbStrategyName(n.balancer.strategy);
+        b.setAttribute('aria-label', b.title);
       }
     }
     for (const rail of rails) {
@@ -31809,14 +32469,19 @@ window.belts = (() => {
     sequence = [];
     if (!motion) return;
     // Bound the animation duration on long batches. Preserve call order and the final request.
-    const selected = batch.slice(-8);
-    const longest = Math.max(...selected.map((e) => e.traces.filter((t) => t.id != null).length));
-    const ms = Math.max(38, Math.min(540, 4900 / (2 * longest + 2)));
-    selected.forEach((e, i) => {
+    const selected = batch.slice(-8).map((e) => {
+      const { lb, workerIndex } = e.out;
+      const hops = ['0-' + (lb?.id ?? e.api)];
+      if (lb && workerIndex != null) hops.push(lb.id + '-' + e.api);
+      return { e, hops, calls: e.traces.filter((t) => t.id != null) };
+    });
+    const longest = Math.max(...selected.map(({ hops, calls }) => calls.length + hops.length));
+    const ms = Math.max(38, Math.min(540, 4900 / (2 * longest)));
+    selected.forEach(({ e, hops, calls }, i) => {
       let at = clock + i * 220;
-      const key = '0-' + e.api,
-        write = !/^(GET|HEAD) /.test(e.path);
-      sequence.push({ key, write, at, ms });
+      const write = !/^(GET|HEAD) /.test(e.path);
+      hops.forEach((key, j) => sequence.push({ key, write, at: at + j * ms, ms }));
+      at += (hops.length - 1) * ms;
       let pending;
       function finishLoad() {
         if (!pending) return;
@@ -31830,7 +32495,7 @@ window.belts = (() => {
         });
         pending = null;
       }
-      for (const call of e.traces.filter((t) => t.id != null)) {
+      for (const call of calls) {
         if (call.local) continue;
         if (!call.origin) finishLoad();
         at += ms;
@@ -31848,7 +32513,10 @@ window.belts = (() => {
         }
       }
       finishLoad();
-      sequence.push({ key, at: at + ms, ms, write, back: true, fail: e.out.status >= 400 });
+      for (const key of hops.reverse()) {
+        at += ms;
+        sequence.push({ key, at, ms, write, back: true, fail: e.out.status >= 400 });
+      }
     });
   }
   function reset() {
@@ -32268,7 +32936,8 @@ window.belts = (() => {
       toast(ui.pleaseWaitForTheCurrentRequest);
       return true;
     }
-    if (node.type === 'custom' && !replay) protocolEditor(node);
+    if (proto && node.type === 'lb') openBalancer(node, replay);
+    else if (node.type === 'custom' && !replay) protocolEditor(node);
     else if (node.type === 'spanner' && !replay) spannerPanel(node, null, showShard);
     else serverFleet(node, replay, showShard);
     return true;
@@ -33073,7 +33742,7 @@ window.trialEditor = (() => {
   function summary(g) {
     return g.nodes
       .filter((n) => n.type !== 'user')
-      .map((n) => `<span>${esc(n.alias || 'API #' + n.id)} <b>×${trafficModel.sizeOf(n)}</b>${n.hardware ? ' · ' + esc(window.hardwareLab.spec(n)) : ''}</span>`)
+      .map((n) => `<span>${esc(n.type === 'lb' ? 'LB #' + n.id + ' · ' + lbStrategyName(n.balancer.strategy) : n.alias || 'API #' + n.id)} <b>×${trafficModel.sizeOf(n)}</b>${n.hardware ? ' · ' + esc(window.hardwareLab.spec(n)) : ''}</span>`)
       .join('');
   }
   function viewGraph(g) {
@@ -36987,7 +37656,7 @@ window.redisPlay = (() => {
     const route = endpoint(),
       demo = route.redisPlay;
     if (route.recipe && route.recipe.pattern !== 'custom') return;
-    if (!graph.edges.some(([from, to]) => from === 0 && to === route.api)) return;
+    if (!balancerModel.ingress(graph, route.api)) return;
     const node = [...graph.edges]
       .reverse()
       .filter(([from]) => from === route.api)

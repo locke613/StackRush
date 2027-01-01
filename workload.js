@@ -5,6 +5,7 @@ if (typeof module !== 'undefined') var ui = require('./messages').messagesFor('z
 const capacityModel = typeof module === 'undefined' ? trafficModel : require('./traffic');
 const routeHash = typeof module === 'undefined' ? stableHash : require('./policy').stableHash;
 const workloadRedis = typeof module === 'undefined' ? redisRouting : require('./redis');
+const workloadBalancer = () => typeof module === 'undefined' ? balancerModel : require('./balancer');
 const faults = {
   none: ui.noFault,
   partition: ui.networkPartition,
@@ -25,7 +26,8 @@ const shapes = {
   same: ui.repeatCurrentInput,
 };
 function prepareStep(g, r, input, extra = {}) {
-  if (!r || !g.edges.some(([a, b]) => a === 0 && b === r.api))
+  const ingress = r && workloadBalancer().ingress(g, r.api);
+  if (!ingress)
     return {
       unreachable: r ? ui.userNotConnectedToThisApi : ui.requiredEndpointMissing,
       input,
@@ -36,13 +38,21 @@ function prepareStep(g, r, input, extra = {}) {
     language,
     library,
   } = (typeof module === 'undefined' ? languageJob : require('./languages').languageJob)(r, g);
+  const servers = capacityModel.sizeOf(g.nodes?.find((n) => n.id === r.api) || { type: 'api' });
+  if (ingress !== true && g.idLab?.workers < servers) {
+    // An additional API in an ID experiment can have more provisioned hosts
+    // than the set of generator identities that may execute nextId().
+    for (let i = g.idLab.workers; i < servers; i++)
+      if (!ingress.config.down.includes(i)) ingress.config.down.push(i);
+  }
   return {
     handler,
     language,
     library,
     input,
     api: r.api,
-    servers: capacityModel.sizeOf(g.nodes?.find((n) => n.id === r.api) || { type: 'api' }),
+    ...(ingress !== true && { lb: ingress }),
+    servers,
     connected: g.edges.filter(([a]) => a === r.api).map(([, b]) => b),
     ...extra,
   };
@@ -122,6 +132,7 @@ function protocolMachine(name, count) {
 }
 function simulatePaths(steps, data, services, config) {
   const perPhase = steps.length / 6;
+  const balancer = workloadBalancer();
   const costs = {
     custom: [1, 1], // one serial handler per machine
     redis: [config.cacheSlots || 24, 1],
@@ -147,7 +158,10 @@ function simulatePaths(steps, data, services, config) {
   function provision(id, name, n, slots, price) {
     const type = n.type || n.kind,
       count = capacityModel.sizeOf(n);
-    const members = n.cluster
+    const excluded = n.balancer && new Set(n.balancer.down.filter((i) => i < count));
+    const members = excluded
+      ? count - excluded.size
+      : n.cluster
       ? n.cluster.members.filter((m) => !m.down).length
       : type === 'etcd'
       ? Math.max(0, count - (n.failed || 0))
@@ -170,6 +184,7 @@ function simulatePaths(steps, data, services, config) {
     else if (type === 'redis') routers.set(id, workloadRedis.create(count, n.routing));
     r.members = members;
     r.cursor = 0;
+    if (n.balancer) r.routingState = {};
     r.kind = n.kind || type;
     r.machines = Array.from({ length: count }, (_, i) => ({
       free: 0,
@@ -185,7 +200,7 @@ function simulatePaths(steps, data, services, config) {
         ...(physical && { hardware: { cpu: 0, disk: 0, network: 0 } }),
         samples: new Map(),
         down:
-          (n.cluster ? n.cluster.members[i].down : i >= members) ||
+          (excluded ? excluded.has(i) : n.cluster ? n.cluster.members[i].down : i >= members) ||
           !!n.offline ||
           !!steps[phase * perPhase]?.effects?.some((e) => e.id === id && e.kind === 'partition'),
       }));
@@ -203,20 +218,45 @@ function simulatePaths(steps, data, services, config) {
   }
   const samples = steps.map((step, i) => {
     const out = data.responses[i],
-      trace = data.traces.filter((t) => t.idx === i);
+      lb = step.lb;
     const id = 'api' + (step.api || 0);
     if (!resources[id])
       provision(
         id,
         'API #' + (step.api || 0),
-        { type: 'api', servers: step.servers },
+        { type: 'api', servers: step.servers, balancer: lb?.config },
         config.cpu,
         config.cpu * 0.7
       );
-    const path = [
-      { id, ms: 0.55 + (out.cpuMs || 0), key: step.path, write: !/^(GET|HEAD) /.test(step.path) },
-    ];
+    const path = [];
+    const bytes = new TextEncoder().encode(JSON.stringify([step.input, out.body])).length;
+    const write = !/^(GET|HEAD) /.test(step.path);
     let clock = out.time;
+    let rejected = false;
+    if (lb) {
+      // A separate, queued ingress with a nominal capacity of 18,000 RPS.
+      if (!resources[lb.id])
+        provision(lb.id, ui.loadBalancer + ' #' + lb.id, { type: 'lb', offline: lb.offline }, 4.5, 2);
+      const offline = resources[lb.id].machines[0].phases[step.phase].down || out.lb?.offline;
+      rejected = offline || !resources[id].members;
+      const ms = out.lb?.ms ?? 0.25;
+      path.push({
+        id: lb.id, from: 0, ms, key: step.path, write, bytes,
+        failed: rejected, work: offline ? 0 : ms,
+      });
+      // The sampled worker clock includes the ingress hop before handler execution.
+      clock += out.lb?.ms ?? 0;
+    }
+    if (!rejected) {
+      const api = { id, ms: 0.55 + (out.cpuMs || 0), key: step.path, write };
+      if (lb?.config.strategy === 'hash' && balancer.hasKey(step.input, lb.config.key)) {
+        // A sticky key always selects the same host across this sample's arrivals.
+        api.key = String(step.input[lb.config.key]).slice(0, 96);
+        api.machine = balancer.pick(lb.config, resources[id].machines.length, step.input);
+      }
+      path.push(api);
+    }
+    const trace = rejected ? [] : data.traces.filter((t) => t.idx === i);
     for (const t of trace.filter((t) => t.id != null)) {
       if (t.time > clock) path.push({ ms: t.time - clock });
       const node = hardware.get(t.id);
@@ -326,12 +366,14 @@ function simulatePaths(steps, data, services, config) {
       clock = t.time + t.ms;
     }
     const end = out.time + out.ms - (out.cpuMs || 0);
-    if (end > clock) path.push({ ms: end - clock });
-    const bytes = new TextEncoder().encode(JSON.stringify([step.input, out.body])).length;
+    if (!rejected && end > clock) path.push({ ms: end - clock });
+    // A forwarded request and its response traverse both links.
+    if (lb && !rejected) path.push({ id: 'wire', ms: bytes / (config.bandwidth * 125), bytes });
     path.push({ id: 'wire', ms: bytes / (config.bandwidth * 125), bytes });
     return {
       step,
       out,
+      rejected,
       trace,
       path,
       sampleIndex: i,
@@ -464,7 +506,7 @@ function simulatePaths(steps, data, services, config) {
       total += e.weight;
       const expected =
         config.scenario === 'absent' ? s.out.status === 404 : s.out.status >= 200 && s.out.status < 400;
-      const success = !timed && s.out.valid !== false && expected;
+      const success = !timed && !s.rejected && s.out.valid !== false && expected;
       if (e.host && !success) {
         e.host.errors += e.weight;
         e.apiSample.errors += e.weight;
@@ -488,6 +530,10 @@ function simulatePaths(steps, data, services, config) {
     const r = resources[op.id];
     if (r) {
       let machine = op.machine;
+      // One worker sample can stand for thousands of requests. Route at
+      // dispatch so a round-robin sample doesn't stick to one server.
+      if (r.routingState && machine == null)
+        machine = balancer.pick(s.step.lb.config, r.machines.length, s.step.input, r.routingState);
       if (op.readShard != null) {
         const group = routers.get(op.id).replicas[op.readShard];
         machine = group.indices[group.cursor++ % group.indices.length];

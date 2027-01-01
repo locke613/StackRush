@@ -54,6 +54,7 @@ function benchmarkForm() {
   if (!graph.routes.some((r) => r.id === c.route)) c.route = endpoint().id;
   const routes = graph.routes.map((r) => [r.id, r.method + ' ' + r.path + ' · API #' + r.api]);
   const services = servicesFor().map((n) => [n.id, n.alias]);
+  for (const n of graph.nodes) if (n.type === 'lb') services.push([n.id, 'LB #' + n.id]);
   arenaPage(
     ui.loadTestFaultInjection,
     `<div class="benchLayout"><section>
@@ -137,6 +138,15 @@ function benchmarkForm() {
     draw();
   };
   const draw = () => {
+    for (const [target, fault] of [
+      [$('benchTarget'), $('benchFault')],
+      ...Array.from(document.querySelectorAll('.faultWindow'), (box) => box.querySelectorAll('select')),
+    ]) {
+      const lb = findNode(+target.value)?.type === 'lb';
+      for (const option of fault.options)
+        option.disabled = lb && !['none', 'partition', 'duplicate'].includes(option.value);
+      if (fault.selectedOptions[0]?.disabled) fault.value = 'partition';
+    }
     $('addFault').hidden = scheduled().length >= 4;
     $('benchSecond').disabled = $('benchShape').value !== 'mixed';
     $('benchState').disabled = $('benchShape').value === 'cold';
@@ -362,6 +372,7 @@ function benchmarkReport(result) {
       ' ms</small><pre>' +
       esc(json(s.step.input).slice(0, 700)) +
       '\n' +
+      (s.out.lb ? esc(lbTraceText(s.out, s.step.api)) + '\n' : '') +
       s.trace
         .map((t) =>
           esc(

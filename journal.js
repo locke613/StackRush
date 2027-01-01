@@ -59,12 +59,35 @@ function recordRequests(batch, audit) {
     const { out, api, path, traces, language } = event;
     const trace = 'R' + String(++traceNumber).padStart(4, '0');
     event.trace = trace;
+    const lb = out.lb;
+    if (lb) {
+      const forwarded = out.workerIndex != null;
+      const policy =
+        lbStrategyName(lb.strategy) +
+        (lb.key ? ' · ' + lb.key : '') +
+        (lb.fallback ? ' → ' + lbStrategyName('roundRobin') : '');
+      const destination = forwarded
+        ? 'API #' + api + ' · M' + pad(out.workerIndex + 1)
+        : lb.offline
+        ? ui.lbOffline
+        : ui.lbUnavailable;
+      appendRecord(
+        lb.id,
+        forwarded ? 'ROUTE' : 'HTTP ' + out.status,
+        policy + ' → ' + destination,
+        forwarded ? 'INFO' : 'ERROR',
+        { trace, path, time: out.time, ms: lb.ms, machine: 0, workerIndex: out.workerIndex }
+      );
+      // A response generated at the balancer never ran on an API machine.
+      if (!forwarded) continue;
+    }
     const machine = out.workerIndex ?? out.idWorker ?? assign(findNode(api));
     event.machine = machine;
     const ctx = { trace, path, machine };
+    const ingressMs = lb?.ms ?? 0;
     appendRecord(api, 'REQUEST', langNames[language] + ' · ' + JSON.stringify(event.input), 'INFO', {
       ...ctx,
-      time: out.time,
+      time: out.time + ingressMs,
     });
     for (const frame of traces) {
       const internal = frame.id == null;
@@ -169,7 +192,7 @@ function recordRequests(batch, audit) {
       'HTTP ' + out.status,
       out.error || JSON.stringify(out.body),
       out.status >= 500 ? 'ERROR' : out.status >= 400 ? 'WARN' : 'INFO',
-      { ...ctx, time: out.time + out.ms, ms: out.ms }
+      { ...ctx, time: out.time + out.ms, ms: out.ms - ingressMs }
     );
   }
 }
@@ -197,7 +220,7 @@ function logPanel(container, rows, journal = null, note = '') {
   }</p>`;
   const name = (id) => {
     const n = findNode(id);
-    return n?.alias || 'API #' + id;
+    return n?.alias || (n?.type === 'lb' ? ui.loadBalancer : 'API') + ' #' + id;
   };
   function render() {
     const query = $('logSearch').value.toLowerCase(),

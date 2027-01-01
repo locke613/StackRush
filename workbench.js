@@ -40,7 +40,7 @@ window.trialEditor = (() => {
   function summary(g) {
     return g.nodes
       .filter((n) => n.type !== 'user')
-      .map((n) => `<span>${esc(n.alias || 'API #' + n.id)} <b>×${trafficModel.sizeOf(n)}</b>${n.hardware ? ' · ' + esc(window.hardwareLab.spec(n)) : ''}</span>`)
+      .map((n) => `<span>${esc(n.type === 'lb' ? 'LB #' + n.id + ' · ' + lbStrategyName(n.balancer.strategy) : n.alias || 'API #' + n.id)} <b>×${trafficModel.sizeOf(n)}</b>${n.hardware ? ' · ' + esc(window.hardwareLab.spec(n)) : ''}</span>`)
       .join('');
   }
   function viewGraph(g) {

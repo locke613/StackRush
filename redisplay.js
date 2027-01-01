@@ -106,7 +106,7 @@ window.redisPlay = (() => {
     const route = endpoint(),
       demo = route.redisPlay;
     if (route.recipe && route.recipe.pattern !== 'custom') return;
-    if (!graph.edges.some(([from, to]) => from === 0 && to === route.api)) return;
+    if (!balancerModel.ingress(graph, route.api)) return;
     const node = [...graph.edges]
       .reverse()
       .filter(([from]) => from === route.api)
