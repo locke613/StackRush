@@ -10,7 +10,12 @@ function appendRecord(id, op, detail, level = 'INFO', info = {}) {
   const journal = projectJournal();
   if (!journal.has(id)) journal.set(id, []);
   const rows = journal.get(id);
-  rows.push({ id, time: storeState.time, op, level, detail: String(detail).slice(0, 1750), ...info });
+  const row = { id, time: storeState.time, op, level, detail: String(detail).slice(0, 1750), ...info };
+  // Array positions may change after a machine leaves the cluster. Keep the
+  // original label on old requests, including audit rows from the same call.
+  if (row.machine != null)
+    row.machineId ??= findNode(id)?.cluster?.members[row.machine]?.id ?? row.machine + 1;
+  rows.push(row);
   if (rows.length > 250) rows.splice(0, rows.length - 250);
 }
 const journalCursors = new WeakMap();
@@ -19,8 +24,12 @@ function recordRequests(batch, audit) {
   if (!journalCursors.has(journal)) journalCursors.set(journal, new Map());
   const cursors = journalCursors.get(journal);
   const routers = new Map();
-  function assign(node, key) {
+  function assign(node, key, write = false) {
     const count = trafficModel.sizeOf(node);
+    if (node.cluster) {
+      if (!routers.has(node.id)) routers.set(node.id, clusterModel.router(node));
+      return routers.get(node.id)(key, write).index;
+    }
     if (node.type === 'redis') {
       if (!routers.has(node.id)) routers.set(node.id, redisRouting.create(count, node.routing));
       return routers
@@ -34,11 +43,23 @@ function recordRequests(batch, audit) {
     cursors.set(node.id, next + 1);
     return next % Math.max(1, count - (node.failed || 0));
   }
+  function recordAudit(e, ctx, traces) {
+    const machine = e.customNode
+      ? protocolMachine(e.customNode, trafficModel.sizeOf(findNode(e.id)))
+      : traces.findLast((t) => t.id === e.id && t.time <= e.time)?.machine;
+    appendRecord(e.id, e.op, e.customNode ? e.customNode + ' · ' + e.detail : e.detail, e.level, {
+      ...ctx,
+      time: e.time,
+      machine,
+    });
+  }
+  // Setup calls have no HTTP request or trace to attach to.
+  for (const e of audit) if (e.idx === -1 && e.customNode) recordAudit(e);
   for (const [i, event] of batch.entries()) {
     const { out, api, path, traces, language } = event;
     const trace = 'R' + String(++traceNumber).padStart(4, '0');
     event.trace = trace;
-    const machine = assign(findNode(api));
+    const machine = out.workerIndex ?? out.idWorker ?? assign(findNode(api));
     event.machine = machine;
     const ctx = { trace, path, machine };
     appendRecord(api, 'REQUEST', langNames[language] + ' · ' + JSON.stringify(event.input), 'INFO', {
@@ -71,38 +92,78 @@ function recordRequests(batch, audit) {
       const node = internal ? null : findNode(frame.id);
       const key = internal
         ? null
-        : trafficModel.keyFor(adapters[node.type], frame, event.input, datasets[levelId].key);
-      frame.machine = internal ? machine : assign(node, key);
+        : frame.clusterKey ?? trafficModel.keyFor(adapters[node.type], frame, event.input, datasets[levelId].key);
+      const write = frame.write ?? trafficModel.isWrite(frame.op);
+      frame.machine = internal
+        ? machine
+        : node.type === 'spanner'
+        ? (frame.split || 0) % trafficModel.sizeOf(node)
+        : node.type === 'custom'
+        ? protocolMachine(frame.customNode, trafficModel.sizeOf(node))
+        : frame.machine ?? assign(node, key, write);
+      if (node?.cluster) frame.machineId ??= node.cluster.members[frame.machine].id;
+      if (node?.cluster && frame.fallback)
+        appendRecord(frame.id, 'ROUTING', frame.fallback + ' · ' + ui.redisFallback, 'WARN', {
+          ...ctx,
+          machine: frame.machine,
+          machineId: frame.machineId,
+          time: frame.time,
+        });
       if (!internal && !frame.local)
         appendRecord(
           frame.from ?? api,
           '→ ' + op,
-          frame.name + ' / M' + pad(frame.machine + 1) + ' · ' + msg,
+          frame.name + ' / M' + pad(frame.machineId ?? frame.machine + 1) + ' · ' + msg,
           level,
           {
             ...ctx,
-            machine: frame.origin ? assign(findNode(frame.from), frame.parentKey) : machine,
+            machine: frame.origin
+              ? frame.parentMachine ?? assign(findNode(frame.from), frame.parentKey)
+              : machine,
+            machineId: frame.parentMachineId,
             time: frame.time,
             ms: frame.ms,
           }
         );
-      appendRecord(frame.id ?? api, op, msg, level, {
+      const detail = frame.hardware
+        ? window.hardwareLab.describe(frame.hardware) + ' · ' + msg
+        : frame.spanner
+        ? msg +
+          ' · ' +
+          frame.spanner.stage +
+          ' · ' +
+          frame.spanner.votes +
+          '/' +
+          frame.spanner.majority +
+          ' · ' +
+          frame.ms +
+          ' ms'
+        : frame.customNode
+        ? frame.customNode + ' · ' + msg
+        : msg;
+      appendRecord(frame.id ?? api, op, detail, level, {
         ...ctx,
         machine: frame.machine,
+        machineId: frame.machineId,
+        splits: frame.spanner?.splits,
         key,
-        write: trafficModel.isWrite(frame.op),
+        write,
         time: frame.time,
         ms: internal ? null : frame.ms,
         hit: frame.hit,
       });
+      if (node?.cluster && frame.copies)
+        for (const index of frame.copies)
+          appendRecord(frame.id, 'REPLICA ← M' + pad(frame.machineId) + ' · ' + op, frame.args, 'INFO', {
+            ...ctx,
+            machine: index,
+            key,
+            write: true,
+            time: frame.time + frame.ms,
+            ms: adapters[node.type] === 'mysql' ? 8 : 1,
+          });
     }
-    for (const e of audit.filter((e) => e.idx === i))
-      appendRecord(e.id, e.op, e.detail, e.level, {
-        trace,
-        path,
-        time: e.time,
-        machine: traces.findLast((t) => t.id === e.id && t.time <= e.time)?.machine,
-      });
+    for (const e of audit) if (e.idx === i) recordAudit(e, ctx, traces);
     appendRecord(
       api,
       'HTTP ' + out.status,
@@ -159,7 +220,7 @@ function logPanel(container, rows, journal = null, note = '') {
           }</strong>
      ${r.trace ? '<button data-logtrace="' + r.trace + '">' + r.trace + '</button>' : ''}
      ${focus ? '<span>' + esc(name(r.id)) + '</span>' : ''}
-     ${r.machine != null ? '<span class="machineTag">M' + pad(r.machine + 1) + '</span>' : ''}<b>${esc(
+     ${r.machine != null ? '<span class="machineTag">M' + pad(r.machineId ?? r.machine + 1) + '</span>' : ''}<b>${esc(
             r.op
           )}</b>${
             r.hit != null

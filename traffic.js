@@ -57,11 +57,13 @@ const trafficModel = (() => {
   const baseCount = (type) =>
     type === 'api' || type === 'etcd' ? 3 : type === 'db' || type === 'mysql' ? 4 : 1;
   function sizeOf(n) {
+    if (n.cluster) return n.cluster.members.length;
     const type = n.type || n.kind;
     const v = type === 'db' || type === 'mysql' ? n.shards : type === 'etcd' ? n.members : n.servers;
     return Number.isInteger(v) && v >= 1 && v <= 16 ? v : baseCount(type);
   }
   function resize(n, count) {
+    if (n.cluster) throw Error(ui.mcBuild);
     if (!Number.isInteger(count) || count < 1 || count > 16) throw Error(ui.enter116Servers);
     if (n.type === 'etcd') {
       if (![3, 5, 7].includes(count)) throw Error(ui.etcdSupports35Or7);
@@ -78,6 +80,7 @@ const trafficModel = (() => {
       'zrange',
       'ttl',
       'query',
+      'readAt',
       'one',
       'all',
       'getObject',

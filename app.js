@@ -235,7 +235,7 @@ function rebuild() {
         n.x
       }%;top:${n.y}%;--hue:${hues[n.type]}" aria-label="${parts[n.type][0]} ${ui.settings2}">
       <img draggable="false" src="${sprite(n.type, true)}">
-      <span class="label">${parts[n.type][0]}${
+      <span class="label">${n.type === 'custom' ? '<span class="protocolName" title="' + esc(n.custom.name) + '">' + esc(n.custom.name) + '</span>' : parts[n.type][0]}${
         n.id ? '<span class="hostCount"></span><span class="percent-badge"></span>' : ''
       }</span>
       <span class="${n.id ? 'load' : 'userload'}">${n.id ? '<b></b>' : ''}</span>
@@ -791,7 +791,9 @@ function select(n) {
   }
   if (sourceId === null) {
     if (
-      proto ? !['user', 'api', 'redis', 'cache'].includes(n.type) : isSql(n.type) || n.type === 'etcd'
+      proto
+        ? !['user', 'api', 'redis', 'cache'].includes(n.type)
+        : isSql(n.type) || ['etcd', 'spanner'].includes(n.type)
     ) {
       toast(ui.thisStorageNodeIsADestination);
       return;
@@ -915,6 +917,7 @@ function place(type, dropTarget) {
   );
 }
 function add(type, loc = null, edge = null, upstreamNode = null) {
+  if (proto && type === 'machine') return window.machineWorkshop.open(null, loc);
   if (proto) return addPrototype(type, loc);
   if (!loc && !edge && !upstreamNode) {
     edge = graph.edges.find(
@@ -970,14 +973,15 @@ function shelf(services) {
   $('tiles').innerHTML = (
     proto
       ? services
-        ? ['redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn']
-        : ['api', 'cache', 'db', 'queue']
+        ? ['machine', 'custom', 'redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn', 'spanner']
+        : ['machine', 'api', 'cache', 'db', 'queue']
       : services
-      ? ['redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn']
+      ? ['redis', 'mysql', 'kafka', 'etcd', 's3', 'cdn', 'spanner']
       : ['lb', 'api', 'cache', 'db', 'limit', 'queue', 'cdn']
   )
     .map(
       (t) =>
+        t === 'machine' ? `<button class="tile" data-type="machine" title="${ui.mcStart}"><img src="${sprite('api')}" draggable="false">${ui.mcMachine}<small>${ui.mcBuild}</small></button>` :
         `<button class="tile" data-type="${t}" title="${parts[t][4]}"><img src="${sprite(
           t
         )}" draggable="false">${parts[t][0]}<small>${parts[t][1]}</small></button>`
@@ -1059,7 +1063,7 @@ window.addEventListener('pointermove', (e) => {
     if (!$('ghost'))
       document.body.insertAdjacentHTML(
         'beforeend',
-        '<img id="ghost" src="' + sprite(tile.dataset.type) + '">'
+        '<img id="ghost" src="' + sprite(tile.dataset.type === 'machine' ? 'api' : tile.dataset.type) + '">'
       );
     $('ghost').style.left = e.clientX + 'px';
     $('ghost').style.top = e.clientY + 'px';
@@ -1088,6 +1092,11 @@ window.addEventListener('pointerup', (e) => {
     const edge = line ? [+line.dataset.a, +line.dataset.b] : null;
     const t = tile.dataset.type;
     const onNode = dest.closest('.node');
+    if (proto && t === 'machine' && onNode) {
+      const target = findNode(+onNode.dataset.id);
+      if (['redis', 'mysql'].includes(adapters[target.type]))
+        return window.machineWorkshop.open(target, null, true);
+    }
     if (!proto && onNode && serviceOptions[t]) {
       const peer = findNode(+onNode.dataset.id);
       if (peer.type !== t && compatible(t, peer)) {

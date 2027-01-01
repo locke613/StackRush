@@ -2,7 +2,7 @@
 const routingModes = {
   mod: [ui.redisMod, ui.redisModInfo],
   ring: [ui.redisRing, ui.redisRingInfo],
-  slots: [ui.redisSlots, ui.redisSlotsInfo],
+  slots: [ui.redisHashSlots, ui.redisSlotsInfo],
   range: [ui.redisRange, ui.redisRangeInfo],
   custom: [ui.redisCustom, ui.redisCustomInfo],
 };
@@ -16,7 +16,11 @@ function redisTabs(editing) {
   }</button></div>`;
 }
 function redisPartitionPanel(node, stat, state, next, back, apply) {
-  const current = redisRouting.create(trafficModel.sizeOf(node), node.routing);
+  // Replicas share their primary's ownership. Changing a key's owner should
+  // neither allocate more machines nor treat a replica as an extra shard.
+  const count = trafficModel.sizeOf(node);
+  const current = redisRouting.create(node.cluster ? clusterModel.shards(node) : count, node.routing);
+  if (node.cluster) next = current.count;
   const direct = proto && !state;
   const live = direct
     ? (storeState.stores[node.id]?.items || [])
@@ -29,7 +33,16 @@ function redisPartitionPanel(node, stat, state, next, back, apply) {
     ? [['live', (direct ? ui.redisLive : ui.redisObserved) + ' · ' + live.length]]
     : [];
   sources.push(['sample', ui.redisExamples]);
-  const machine = (i) => 'M' + pad(i + 1);
+  const unit = (i) => (node.cluster ? 'S' : 'M') + pad(i + 1);
+  const host = (member, index) => {
+    const down = state ? stat?.machines?.[index]?.down : node.offline || member.down;
+    return machineLabel(node, index) + (down ? ' · ' + ui.mcOffline : '');
+  };
+  const machine = (i) => {
+    if (!node.cluster) return unit(i);
+    const index = node.cluster.members.findIndex((m) => m.shard === i && m.primary);
+    return unit(i) + ' · ' + host(node.cluster.members[index], index);
+  };
   arenaPage(
     esc(node.alias === 'redis' ? 'Redis' : node.alias || 'Redis') + ' · ' + ui.redisPartitions,
     `
@@ -44,7 +57,7 @@ function redisPartitionPanel(node, stat, state, next, back, apply) {
           current.plan.mode
         )}
         ${selectField(
-          ui.servers3,
+          node.cluster ? ui.mcShard : ui.servers3,
           'redisCount',
           Array.from({ length: 16 }, (_, i) => i + 1),
           next
@@ -60,7 +73,7 @@ function redisPartitionPanel(node, stat, state, next, back, apply) {
         <small id="routeCost"></small>
       </section>
       <section class="panel routePreview">
-        <div class="rackBar"><h3>${ui.redisDistribution}</h3><select aria-label="${
+        <div class="rackBar"><h3>${ui.redisDistribution}${node.cluster ? ' · ' + ui.mcShard : ''}</h3><select aria-label="${
       ui.redisDistribution
     }" id="keySource">${selectOpts(sources, sources[0][0])}</select></div>
         <div id="movement"></div>
@@ -85,6 +98,7 @@ function redisPartitionPanel(node, stat, state, next, back, apply) {
     notice = $('routeNotice'),
     submit = $('applyRouting');
   const keys = () => ($('keySource').value === 'live' ? live : samples);
+  size.disabled = !!node.cluster;
   lookup.value = keys()[0];
   let proposed;
   const drafts = new Map();
@@ -113,7 +127,7 @@ function redisPartitionPanel(node, stat, state, next, back, apply) {
         ? `<label>${ui.redisBoundaries}<input id="routeOption" spellcheck="false" maxlength="18000"></label>`
         : '';
     $('routeHelp').textContent = routingModes[kind][1];
-    $('tryFour').hidden = count !== 1;
+    $('tryFour').hidden = !!node.cluster || count !== 1;
     const field = $('routeOption');
     if (field) {
       field.value =
@@ -169,7 +183,7 @@ function redisPartitionPanel(node, stat, state, next, back, apply) {
   function preview() {
     submit.disabled = true;
     const key = lookup.value;
-    $('routeCost').textContent = window.economy.preview(node, +size.value);
+    $('routeCost').textContent = window.economy.preview(node, node.cluster ? count : +size.value);
     try {
       proposed = read();
       const b = proposed.route(key);
@@ -180,6 +194,12 @@ function redisPartitionPanel(node, stat, state, next, back, apply) {
       $('keyOwner').innerHTML = `<span>${machine(current.owner(key))}</span> → <b>${machine(
         b
       )}</b>${slot}`;
+      if (node.cluster) {
+        const replicas = node.cluster.members.flatMap((m, i) =>
+          m.shard === b && !m.primary ? [host(m, i)] : []
+        );
+        $('keyOwner').innerHTML += `<small>${unit(b)} · ${ui.mcReplica}　${replicas.join(', ') || '—'}</small>`;
+      }
       $('movement').innerHTML = `<strong>${moved} / ${keys().length}</strong> ${ui.redisMove} · ${pct(
         moved / keys().length
       )}`;
@@ -187,7 +207,7 @@ function redisPartitionPanel(node, stat, state, next, back, apply) {
       $('distribution').innerHTML = rows
         .map(
           (r, i) => `<div class="routeRow ${i === b ? 'target' : ''}">
-        <b>${machine(i)}</b>
+        <b title="${machine(i)}">${unit(i)}</b>
         <div><i style="width:${(100 * r.before) / max}%"></i><i style="width:${
             (100 * r.after) / max
           }%"></i></div>

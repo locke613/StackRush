@@ -433,8 +433,16 @@ window.economy = (() => {
     usd,
     delta,
     scenes,
+    machineCost: (n) => {
+      const opt = settings();
+      const rate = model.price(n, readings.get(key())?.config, opt).machine;
+      return usd(rate * trafficModel.sizeOf(n) + opt.cluster) + ui.mo;
+    },
+    spannerCost: (n) =>
+      usd(model.price(n, {}, settings()).machine * trafficModel.sizeOf(n) + settings().cluster) + ui.mo,
     forget: () => readings.delete(key()),
     manual: (batch) => measure({ batch, config: readings.get(key())?.config }),
+    estimateFor: (design, traffic, config) => model.estimate(design, traffic, settings(), config),
     control: (result) => model.estimate(graph, model.benchmark(result), settings(), result.config),
   };
 })();

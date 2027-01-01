@@ -2,6 +2,10 @@
 const projectRegistry = load('projectsV1', [{ id: 'demo', title: ui.urlShortener }]);
 if (!projectRegistry.some((p) => p.id === 'snapshots'))
   projectRegistry.push({ id: 'snapshots', title: ui.snapshotCommits, domain: 0, snapshot: true });
+if (!projectRegistry.some((p) => p.id === 'ledger'))
+  projectRegistry.push({ id: 'ledger', title: ui.spLedger, domain: 0 });
+if (!projectRegistry.some((p) => p.id === 'ids'))
+  projectRegistry.push({ id: 'ids', title: ui.idTitle, domain: 0, ids: true });
 let activeProject,
   storeState,
   sqlViews,
@@ -16,12 +20,15 @@ const adapters = {
   queue: 'kafka',
   redis: 'redis',
   mysql: 'mysql',
+  custom: 'custom',
+  spanner: 'spanner',
   kafka: 'kafka',
   etcd: 'etcd',
   s3: 's3',
   cdn: 'cdn',
 };
 const apiDocs = {
+  custom: ['request(node, data)'],
   redis: [
     'get(key)',
     'getOrLoad(key, id, field, value, ttl, negativeTTL, cooldown)',
@@ -36,6 +43,15 @@ const apiDocs = {
     'hgetall(key)',
     'zadd(key, score, member)',
     'zrange(key, 0, -1)',
+  ],
+  spanner: [
+    'query(sql, [params], staleMs = 0)',
+    'all(sql, [params], staleMs = 0)',
+    'readAt(sql, [params], timestampMs)',
+    'run(sql, [params])',
+    'begin()',
+    'commit()',
+    'rollback()',
   ],
   mysql: [
     'query(sql, [params])',
@@ -52,14 +68,17 @@ const apiDocs = {
 };
 const json = (v) => JSON.stringify(v, null, 2);
 const endpoint = () => graph.routes.find((r) => r.id === activeEndpoint) || graph.routes[0];
-const servicesFor = (api = endpoint().api) =>
-  graph.nodes
+const servicesFor = (api = endpoint().api, design = graph) =>
+  design.nodes
     .filter((n) => adapters[n.type])
     .map((n) => ({
       ...n,
+      ...(n.hardware && adapters[n.type] === 'redis' && !n.cluster
+        ? { cluster: clusterModel.fresh(trafficModel.sizeOf(n)) } : {}),
+      ...(n.type === 'custom' ? customModel.service(n.custom) : {}),
       kind: adapters[n.type],
-      origin: adapters[n.type] === 'redis' ? graph.edges.find(([a]) => a === n.id)?.[1] : undefined,
-      connected: graph.edges.some(([a, b]) => a === api && b === n.id),
+      origin: adapters[n.type] === 'redis' ? design.edges.find(([a]) => a === n.id)?.[1] : undefined,
+      connected: design.edges.some(([a, b]) => a === api && b === n.id),
     }));
 const initialRecipe = (d) => ({
   pattern: 'cache',
@@ -82,7 +101,15 @@ function recipeCode(config, d, language = 'js') {
   const k = 'req[' + JSON.stringify(key) + ']',
     cacheKey = JSON.stringify(prefix) + ' + ' + k;
   const query =
-    'await ' + mysql + '.query("SELECT * FROM ' + d.table + ' WHERE ' + key + ' = ?", [' + k + '])';
+    'await ' +
+    (pattern === 'spanner' ? config.clients?.spanner || 'spanner' : mysql) +
+    '.query("SELECT * FROM ' +
+    d.table +
+    ' WHERE ' +
+    key +
+    ' = ?", [' +
+    k +
+    '])';
   const select = value === '*' ? 'row' : 'row[' + JSON.stringify(value) + ']';
   const guard = 'if (' + k + ' == null) return reply(400, "Missing ' + key + '");\n';
   const safe = (code) =>
@@ -96,6 +123,8 @@ function recipeCode(config, d, language = 'js') {
       : code;
   const dbRead = 'const row = ' + query + ';\nif (!row) return notFound();\n';
   switch (pattern) {
+    case 'spanner':
+      return guard + dbRead + 'return ' + select + ';';
     case 'through':
       return (
         guard +
@@ -275,7 +304,70 @@ function writeLocal(key, value) {
     toast(ui.localStorageUnavailableOrFullChanges);
   }
 }
+function blankProject() {
+  const g = initial(0);
+  g.blank = true;
+  g.nodes = g.nodes.slice(0, 2);
+  g.nodes[1].servers = 1;
+  g.edges = [[0, 1]];
+  g.nextId = 2;
+  const input = json({ key: 'a', value: 1 });
+  g.routes = [
+    {
+      id: 1,
+      api: 1,
+      method: 'POST',
+      path: '/run',
+      language: 'js',
+      input,
+      sample: input,
+      source: 'return req;',
+    },
+  ];
+  g.tests = [{ route: 'POST /run', input: JSON.parse(input), status: 200 }];
+  return g;
+}
+function idProject() {
+  const g = newPrototype(0);
+  g.idLab = idDesign.defaults();
+  g.nodes = g.nodes.slice(0, 2);
+  g.nodes[1].x = 46;
+  g.nodes[1].servers = g.idLab.workers;
+  g.nodes.push({ ...makeNode('mysql', 2, 78, 51, datasets[0]), alias: 'mysql', shards: 1 });
+  g.edges = [
+    [0, 1],
+    [1, 2],
+  ];
+  g.routes = [
+    {
+      id: 1,
+      api: 1,
+      method: 'POST',
+      path: '/ids',
+      input: '{}',
+      sample: '{}',
+      language: 'js',
+      source: 'return { id: nextId() };',
+      variants: idEndpointVariants(),
+    },
+  ];
+  g.nextId = 3;
+  g.tests = [
+    { route: 'POST /ids', input: {}, status: 200 },
+    { route: 'POST /ids', input: {}, status: 200, advance: 1 },
+  ];
+  return g;
+}
 function persistProject() {
+  if (graph.idLab) {
+    const api = graph.nodes.find((n) => n.type === 'api');
+    graph.idLab.workers = trafficModel.sizeOf(api);
+    $('idStudio').textContent =
+      ui.idOpen +
+      '  ·  ' +
+      { snow: 'Snowflake', single: ui.idSingle, block: ui.idBlock }[graph.idLab.mode] +
+      '  ›';
+  }
   writeLocal('project-' + activeProject.id, graph);
 }
 function useProject(project) {
@@ -284,17 +376,20 @@ function useProject(project) {
   save('project', project.id);
   graph =
     localProjectData('project-' + project.id, null) ||
-    (project.snapshot ? snapshotProject() : newPrototype(project.domain || 0));
-  if (project.snapshot && !graph.libraries) {
-    const base = snapshotProject();
-    if (graph.library === base.library) {
-      graph.libraries = base.libraries;
-      for (const route of graph.routes) {
-        const preset = base.routes.find((r) => r.source === route.source && r.method === route.method);
-        if (preset && !route.variants) route.variants = preset.variants;
-      }
-    }
-  }
+    (project.blank
+      ? blankProject()
+      : project.ids
+      ? idProject()
+      : project.id === 'ledger'
+      ? ledgerProject()
+      : project.snapshot
+      ? snapshotProject()
+      : newPrototype(project.domain || 0));
+  $('idStudio').hidden = !graph.idLab;
+  $('experimentBar').hidden = project.exercise != null;
+  $('experimentLabel').textContent = ui.trials;
+  $('experimentCount').textContent = '›';
+  restoreEndpointLanguages(graph);
   levelId = graph.domain;
   level = levels[levelId];
   storeState = localProjectData('state-' + project.id, { time: 0, stores: {} });
@@ -308,6 +403,7 @@ function useProject(project) {
   zoom = 1;
   activeEndpoint = graph.routes[0].id;
   $('level').textContent = projectTitle(project);
+  window.trialEditor?.badge();
   setMode(null);
   persistProject();
   rebuild();
@@ -385,7 +481,7 @@ function prototypeCanLink(a, b) {
       : findNode(a).type === 'api'
       ? !!adapters[findNode(b).type]
       : adapters[findNode(a).type] === 'redis' &&
-        adapters[findNode(b).type] === 'mysql' &&
+        ['mysql', 'spanner'].includes(adapters[findNode(b).type]) &&
         !graph.edges.some(([id]) => id === a)) &&
     !graph.edges.some((e) => e[0] === a && e[1] === b)
   );
@@ -399,6 +495,10 @@ function addPrototype(type, loc) {
   graph.nextId = id + 1;
   const node = makeNode(type, id, pos.x, pos.y, datasets[levelId]);
   const kind = adapters[type];
+  if (type === 'custom') {
+    node.custom = customModel.defaults();
+    node.servers = node.custom.nodes;
+  }
   if (kind) node.alias = graph.nodes.some((n) => n.alias === kind) ? kind + '_' + id : kind;
   graph.nodes.push(node);
   if (type === 'api') {
@@ -416,6 +516,7 @@ function addPrototype(type, loc) {
   } else if (!loc) graph.edges.push([api, id]);
   latest = null;
   commit(parts[type][0] + (loc && kind ? ` ${ui.addedConnectItFromAnApi}` : ` ${ui.connected3}`));
+  if (type === 'custom') protocolEditor(node);
 }
 function prototypeEdge(a, b) {
   const target = findNode(b);
@@ -446,6 +547,7 @@ function prototypeEdge(a, b) {
   );
 }
 function prototypeNode(node) {
+  if (node.type === 'custom') return protocolEditor(node);
   if (!node.id) {
     $('payload').focus();
     return;
@@ -472,21 +574,44 @@ function deleteInstance(n) {
   closeDialog();
   commit(ui.componentRemovedUndoIsAvailable);
 }
-function runWorker(task) {
+function runWorker(task, design = graph) {
   if (processing) return Promise.reject(Error(ui.waitForThePreviousRunTo));
+  const d = datasets[design.domain],
+    api = design === graph ? endpoint().api : design.routes[0].api;
+  const isolated = task.cmd === 'idSample' || task.cmd === 'experiment';
+  const payload = isolated
+    ? task
+    : {
+        state: storeState,
+        api,
+        blank: !!design.blank,
+        setup: design.setup,
+        fleets: Object.fromEntries(
+          design.nodes.filter((n) => n.type === 'api').map((n) => [n.id, trafficModel.sizeOf(n)])
+        ),
+        library: design.library,
+        ...(design.idLab
+          ? {
+              idSource: idDesign.deploy(design.idLab),
+              idWorkers: design.idLab.workers,
+              idMode: design.idLab.mode,
+              idVersion: idDesign.version(design.idLab),
+            }
+          : {}),
+        services: servicesFor(api, design),
+        seed: { ...d, ddl: ddlFor(d, true) },
+        ...task,
+      };
+  for (const n of payload.services || []) {
+    if (n.cluster && n.routing?.mode === 'custom') {
+      n.clusterProgram = syntax.parse(n.routing.source, {
+        ecmaVersion: 2020, allowReturnOutsideFunction: true, locations: true,
+      });
+    }
+  }
   processing = true;
   document.body.classList.add('busy');
   $('send').disabled = true;
-  const d = datasets[levelId],
-    api = endpoint().api;
-  const payload = {
-    state: storeState,
-    api,
-    library: graph.library,
-    services: servicesFor(),
-    seed: { ...d, ddl: ddlFor(d, true) },
-    ...task,
-  };
   const current = graph,
     project = activeProject;
   return new Promise((resolve, reject) => {
@@ -495,6 +620,8 @@ function runWorker(task) {
         new Blob(
           [
             runtimeSource,
+            clusterWorkerSource(),
+            '\nconst hardwareModel = (' + createHardwareModel.toString() + ')();\n',
             '\nconst pythonSource=',
             JSON.stringify(pythonSource),
             ';',
@@ -502,7 +629,9 @@ function runWorker(task) {
             sandboxWorker.toString(),
             ')(',
             JSON.stringify(ui),
-            ');',
+            ',(',
+            createSpannerModel.toString(),
+            ')());',
           ],
           { type: 'text/javascript' }
         )
@@ -510,9 +639,13 @@ function runWorker(task) {
       worker = new Worker(url);
       URL.revokeObjectURL(url);
     }
+    // Every Python request starts a fresh interpreter. Leave room for long
+    // sweeps while retaining the separate per-request VM deadline.
+    const pythonRuns = task.steps?.filter(s => s.language === 'python').length ??
+      (task.language === 'python' ? task.requests?.length || 1 : 0);
     const timeout = setTimeout(
       () => abort(ui.executionTimedOutChangesWereDiscarded),
-      task.language === 'python' || task.steps?.some((s) => s.language === 'python') ? 18000 : 6000
+      pythonRuns ? Math.max(18000, 6000 + 200 * pythonRuns) : 6000
     );
     function abort(msg) {
       clearTimeout(timeout);
@@ -529,13 +662,21 @@ function runWorker(task) {
       }
       if (!proto || current !== graph || project !== activeProject)
         return reject(Error(ui.projectChanged));
-      if (task.cmd === 'test') return resolve(data);
+      if (task.cmd === 'test' || isolated) return resolve(data);
       storeState = data.state;
       sqlViews = data.views;
+      window.redisPlay?.refresh();
       for (const e of data.audit)
         if (e.idx == null) appendRecord(e.id, e.op, e.detail, e.level, { time: e.time });
       if (task.cmd === 'sql')
-        appendRecord(task.node, 'SQL', task.sql + ' · ' + data.responses[0].body.length + ` ${ui.rows}`);
+        appendRecord(
+          task.node,
+          'SQL',
+          task.sql +
+            ' · ' +
+            (data.responses[0].body.length ?? data.responses[0].body.changes ?? 0) +
+            ` ${ui.rows}`
+        );
       if (task.cmd === 'remove')
         appendRecord(task.node, 'DELETE', task.key + ` ${ui.manualDelete}`, 'WARN');
       if (task.cmd === 'reset') appendRecord(task.node, 'RESET', ui.instanceDataReset, 'WARN');
@@ -612,7 +753,13 @@ function drawResults() {
   $('response').textContent = out ? out.error || json(out.body ?? null) : ui.sendARequestToSeeThe;
   $('calls').innerHTML = !out
     ? '<div class="empty">' +
-      (activeProject.snapshot
+      (graph.blank
+        ? ui.trialStart
+        : graph.idLab
+        ? ui.idHint
+        : activeProject.id === 'ledger'
+        ? ui.spTry
+        : activeProject.snapshot
         ? `${ui.sendPutToCommitASnapshot}<br>${ui.runTestsToSeeStaleWrites}`
         : endpoint().recipe?.pattern === 'cache'
         ? `${ui.theFirstRequestReadsTheDatabase}<br>${ui.sendItAgainWhichCallsDisappear}`
@@ -623,7 +770,7 @@ function drawResults() {
         .map(
           (t, i) =>
             `<button class="callRow" data-call="${i}"><span>${pad(i + 1)}</span><b>${esc(
-              t.name + '.' + t.op
+              t.name + '.' + t.op + (t.machineId ? ' · M' + pad(t.machineId) : '')
             )}</b><small class="${t.error || t.loaderError ? 'red' : t.hit ? 'green' : ''}">${
               t.loaderError
                 ? t.tripped
@@ -633,6 +780,8 @@ function drawResults() {
                 ? t.error === ui.circuitOpen
                   ? ui.open
                   : ui.error3
+                : t.spanner
+                ? esc(t.spanner.stage) + ' · ' + t.ms + ' ms'
                 : t.negative
                 ? t.fill
                   ? ui.cachedMiss
@@ -644,7 +793,7 @@ function drawResults() {
                   ? ui.origin2
                   : ui.noRow
                 : t.hit === undefined
-                ? t.ms + ' ms'
+                ? metric(t.ms) + ' ms'
                 : t.hit
                 ? ui.hit2
                 : ui.miss
@@ -655,6 +804,7 @@ function drawResults() {
   document
     .querySelectorAll('[data-call]')
     .forEach((b) => (b.onclick = () => historyView(latest, +b.dataset.call)));
+  window.redisPlay?.refresh();
   $('allCalls').textContent = `${ui.history2} ` + events.length + ' ›';
 }
 function studio(title, html) {
@@ -669,15 +819,17 @@ function historyView(event = latest || events[0], focus = -1) {
       (e, i) =>
         `<button data-event="${i}" class="histItem ${event === e ? 'selected' : ''}"><b class="${
           e.out.status < 400 ? 'green' : 'red'
-        }">${esc(e.out.status)}</b>${esc(e.path)}<small>${e.out.ms} ms</small></button>`
+        }">${esc(e.out.status)}</b>${esc(e.path)}<small>${metric(e.out.ms)} ms</small></button>`
     )
     .join('');
   const list = event.traces
     .map(
       (t, i) =>
-        `<details ${focus === i ? 'open' : ''}><summary>${pad(i + 1)}　${esc(t.name + '.' + t.op)} · ${
-          t.ms
-        } ms</summary><pre>${esc(t.args)}\n→ ${esc(t.error || t.value || '')}</pre></details>`
+        `<details ${focus === i ? 'open' : ''}><summary>${pad(i + 1)}　${esc(t.name + '.' + t.op)}${t.machineId ? ' · M' + pad(t.machineId) + (t.shard != null ? ' / S' + pad(t.shard + 1) : '') : ''} · ${
+          metric(t.ms)
+        } ms</summary><pre>${esc(t.args)}\n→ ${esc(t.error || t.value || '')}${
+          t.spanner ? '\n' + esc(json(t.spanner)) : t.copies?.length ? '\n' + ui.mcReplica + ' × ' + t.copies.length : ''
+        }${t.hardware ? '\n' + esc(window.hardwareLab.describe(t.hardware)) : ''}</pre></details>`
     )
     .join('');
   studio(
@@ -755,6 +907,7 @@ const recipes = {
   cache: ui.cacheAsideApiLoadsFromSql,
   through: ui.readThroughRedisLoadsFromMysql,
   sql: ui.sqlLookupOnly,
+  spanner: ui.spLookup,
   write: ui.updateSqlAndInvalidateCache,
   set: ui.storeRequestInRedis,
   limit: ui.redisRateLimiter,
@@ -767,6 +920,7 @@ const patternServices = {
   cache: ['redis', 'mysql'],
   through: ['redis'],
   sql: ['mysql'],
+  spanner: ['spanner'],
   write: ['mysql', 'redis'],
   set: ['redis'],
   limit: ['redis'],
@@ -809,6 +963,7 @@ function parseIntent(text, d, c, requestFields) {
     [/限流|レート制限|流量制限|rate[ -]?limit/, 'limit'],
     [/kafka|消息|メッセージ/, 'event'],
     [/s3|对象存储|オブジェクトストレージ|object storage/, 'object'],
+    [/spanner/, 'spanner'],
     [/etcd|条件更新|条件付き更新/, 'cas'],
     [
       /更新.*(库|sql)|削除.*キャッシュ|キャッシュ.*削除|削除.*db|db.*更新|删除缓存|update.*(sql|db|database)|invalidate/,
@@ -833,7 +988,9 @@ function parseIntent(text, d, c, requestFields) {
     intent.match(/(?:按|使用|用|キー\s*[=:：]?|by |using |key[ =:]+)\s*([a-z_]\w*)/) ||
     intent.match(/([a-z_]\w*)\s*(?:で|ごとに|をキーに)/);
   const choices =
-    pattern === 'through' || patternServices[pattern].includes('mysql') ? d.fields : requestFields;
+    pattern === 'spanner' || pattern === 'through' || patternServices[pattern].includes('mysql')
+      ? d.fields
+      : requestFields;
   if (k) {
     next.key = choices.find((f) => f.toLowerCase() === k[1]);
     if (!next.key) throw Error(`${ui.unknownField} ` + k[1] + ui.checkTheRequestOrSchema);
@@ -869,7 +1026,7 @@ function editRoute(create = false) {
       }
     : structuredClone(endpoint());
   let language = r.language || 'js';
-  const variants = { ...r.variants },
+  const drafts = endpointDraft(r, d),
     libraries = {
       js: graph.library || '',
       python: graph.libraries?.python || '',
@@ -887,7 +1044,7 @@ function editRoute(create = false) {
       : ui.connectRedisMysqlFirst;
   }
   function availableOrigin() {
-    const dbs = graph.nodes.filter((n) => adapters[n.type] === 'mysql');
+    const dbs = graph.nodes.filter((n) => ['mysql', 'spanner'].includes(adapters[n.type]));
     return dbs.length === 1 ? dbs[0] : null;
   }
   let sampleInput = {};
@@ -912,6 +1069,10 @@ function editRoute(create = false) {
     )}</select><input id="path" placeholder="/links/:slug" aria-label="${ui.endpointPath}" value="${esc(
       r.path
     )}"><button id="apiWire">${icon('link', 15)}${ui.connectService}</button></div>
+   ${graph.idLab ? '<small>' + ui.idHint + '</small>' : ''}
+   <div class="machineNote"><code>machine.index</code> · <code>machine.state</code>　${
+     ui.trialMachine
+   }</div>
    <div class="builder">
     <section><div class="row"><b>${ui.template}</b><span class="sub">${ui.optional}</span></div>
      <select id="pattern" aria-label="${ui.logicTemplate}">${selectOpts(
@@ -940,6 +1101,7 @@ function editRoute(create = false) {
       language
     )}</select><small id="editorMode"></small></div>
      <textarea id="logic" aria-label="${ui.handler}" spellcheck="false"></textarea>
+     <details id="endpointReference" hidden><summary></summary><pre></pre></details>
      <div class="notes" id="languageHelp"></div>
      <details id="moduleEditor"><summary>${ui.sharedModuleSameLanguageOnly}</summary>
        <p>${ui.functionsAndObjectsAreInitializedOn}</p>
@@ -965,6 +1127,16 @@ function editRoute(create = false) {
   bindLogs(r.api);
   function languageHelp() {
     moduleShelf(language);
+    const ref = drafts.reference();
+    const reference = $('endpointReference');
+    reference.hidden = !ref;
+    reference.open = false;
+    if (ref) {
+      reference.querySelector('summary').textContent = langNames[ref.language] + ' · ' + ui.endpointReference;
+      reference.querySelector('pre').textContent = ref.source;
+    }
+    $('moduleEditor').open = !!$('library').value.trim();
+    $('logic').placeholder = ui.endpointMissingDraft;
     $('languageHelp').textContent = {
       js: ui.enterAnAsyncFunctionBodyReq,
       python: ui.enterAPythonFunctionBodyReq,
@@ -983,6 +1155,10 @@ function editRoute(create = false) {
     $('feedback').className = bad ? 'yellow' : 'green';
   };
   function validate() {
+    if (!$('logic').value.trim()) {
+      tell(langNames[language] + ' · ' + ui.endpointMissingDraft, true);
+      return false;
+    }
     const lib = $('library').value;
     const start = lib.split('\n').length;
     try {
@@ -1029,11 +1205,14 @@ function editRoute(create = false) {
     }
   }
   function reflect() {
-    $('editorMode').textContent = generated ? ui.linkedToTemplate : ui.customCode;
+    $('editorMode').textContent = generated ? ui.linkedToTemplate
+      : $('logic').value.trim() ? ui.customCode : ui.endpointNoDraft;
+    if (c.pattern === 'custom' && $('flow'))
+      $('flow').textContent = generated ? ui.returnTheInputJson : ui.endpointCustomFlow;
     if (!validate()) return;
-    const used = [...$('logic').value.matchAll(/\b(redis|mysql|s3|etcd|kafka|cdn)(?:_\d+)?(?=\.)/g)].map(
-      (m) => m[0]
-    );
+    const used = [
+      ...$('logic').value.matchAll(/\b(redis|mysql|spanner|s3|etcd|kafka|cdn|custom)(?:_\d+)?(?=\.)/g),
+    ].map((m) => m[0]);
     const missing = [...new Set(used)].filter(
       (k) => !connected.some((n) => n.alias === k || n.kind + '_' + n.id === k)
     );
@@ -1047,15 +1226,29 @@ function editRoute(create = false) {
     );
   }
   function refreshCode() {
-    if (generated) $('logic').value = recipeCode(c, d, language);
+    if (generated) {
+      $('logic').value = recipeCode(c, d, language);
+      $('endpointReference').open = false;
+    }
     $('generate').hidden = generated;
+    $('restoreDraft').hidden = !generated || !drafts.previous();
     reflect();
+  }
+  function useTemplate(config) {
+    drafts.chooseTemplate($('logic').value, generated);
+    generated = true;
+    c = config;
+    $('pattern').value = c.pattern;
+    fields();
   }
   function fields() {
     const showTTL = ['cache', 'through', 'set', 'limit'].includes(c.pattern);
-    const showValue = ['cache', 'through', 'sql', 'set'].includes(c.pattern);
+    const showValue = ['cache', 'through', 'sql', 'set', 'spanner'].includes(c.pattern);
     const kinds = patternServices[c.pattern];
-    const keys = c.pattern === 'through' || kinds.includes('mysql') ? d.fields : requestFields;
+    const keys =
+      c.pattern === 'spanner' || c.pattern === 'through' || kinds.includes('mysql')
+        ? d.fields
+        : requestFields;
     const clientFields = kinds
       .map((kind) => {
         const names = connected.filter((n) => n.kind === kind).map((n) => n.alias);
@@ -1091,7 +1284,7 @@ function editRoute(create = false) {
          : ''
      }
      ${
-       ['sql', 'custom', 'event'].includes(c.pattern)
+       ['sql', 'custom', 'event', 'spanner'].includes(c.pattern)
          ? ''
          : `<label>${ui.keyPrefix}<input id="prefix" value="` +
            esc(c.prefix) +
@@ -1128,6 +1321,8 @@ function editRoute(create = false) {
     }
     <div id="flow"></div><button data-small id="generate" class="secondary">${
       ui.replaceCodeWithTemplate
+    }</button><button data-small id="restoreDraft" class="secondary" hidden>${
+      ui.restoreHandlerDraft
     }</button>`;
     const sync = () => {
       if ($('keyField')) c.key = $('keyField').value;
@@ -1155,6 +1350,7 @@ function editRoute(create = false) {
           cache: 'GET ' + esc(example) + `<br>${ui.missSqlSet} ` + c.ttl + 's',
           write: 'UPDATE → DEL ' + esc(example),
           sql: 'SELECT · ' + esc(d.table),
+          spanner: 'SELECT · ' + esc(d.table) + ' · ' + ui.spStrong,
           limit: `${ui.count} ` + c.ttl + ` ${ui.sLimit} ` + c.limit + ` ${ui.fragment2}`,
           set: 'SET ' + esc(example) + ' · ' + c.ttl + 's',
           custom: ui.returnTheInputJson,
@@ -1164,22 +1360,24 @@ function editRoute(create = false) {
     $('fields')
       .querySelectorAll('input,select')
       .forEach((f) => (f.oninput = sync));
-    $('generate').onclick = () => {
-      generated = true;
-      sync();
+    $('generate').onclick = () => useTemplate(c);
+    $('restoreDraft').onclick = () => {
+      $('logic').value = drafts.previous();
+      generated = false;
+      refreshCode();
     };
     sync();
   }
   function rememberLanguage() {
-    if (generated) delete variants[language];
-    else variants[language] = $('logic').value;
+    drafts.remember($('logic').value, generated);
     libraries[language] = $('library').value;
   }
   $('language').onchange = () => {
     rememberLanguage();
     language = $('language').value;
-    generated = typeof variants[language] !== 'string';
-    $('logic').value = generated ? recipeCode(c, d, language) : variants[language];
+    const next = drafts.select(language, c);
+    generated = next.generated;
+    $('logic').value = next.source;
     $('library').value = libraries[language];
     languageHelp();
     refreshCode();
@@ -1211,14 +1409,11 @@ function editRoute(create = false) {
     }
   };
   $('pattern').onchange = () => {
-    c = changePattern(c, $('pattern').value, d);
-    fields();
+    useTemplate(changePattern(c, $('pattern').value, d));
   };
   $('parse').onclick = () => {
     try {
-      c = parseIntent($('intent').value, d, c, requestFields);
-      $('pattern').value = c.pattern;
-      fields();
+      useTemplate(parseIntent($('intent').value, d, c, requestFields));
     } catch (e) {
       tell(e.message, true);
     }
@@ -1285,8 +1480,7 @@ function editRoute(create = false) {
     rememberLanguage();
     graph.library = libraries.js;
     graph.libraries = { python: libraries.python, java: libraries.java };
-    delete variants[language];
-    r.variants = variants;
+    r.variants = drafts.save();
     r.language = language;
     r.lastTemplate = generated ? null : c;
     Object.assign(r, { path, method, source: $('logic').value, recipe: generated ? c : null });
@@ -1340,9 +1534,10 @@ async function inspectStore(id, showLogs = false) {
         )}">${esc(t.alias)}${t.offline ? ` ${ui.offline2}` : ''}</button>`
     )
     .join('');
-  const isDb = node.kind === 'mysql';
+  const isDb = node.kind === 'mysql' || node.kind === 'spanner';
   const selection = sqlViews[node.id] || [];
   const knobs = (['redis', 'etcd'].includes(node.type) ? serviceOptions[node.type] : [])
+    .filter(([key]) => !n.hardware || key !== 'entries')
     .map(
       ([k, label, values]) =>
         '<label>' +
@@ -1354,20 +1549,27 @@ async function inspectStore(id, showLogs = false) {
         '</select></label>'
     )
     .join('');
-  const rows = isDb ? selection.reduce((v, t) => t.count + v, 0) : s.items.length;
+  const machineData = Object.entries(s.world?.nodes || {});
+  const rows = node.kind === 'custom' ? node.servers : isDb ? selection.reduce((v, t) => t.count + v, 0) : s.items.length;
   studio(
     icon('pulse') + ` ${ui.serviceData} ` + esc(node.alias),
     `
    <div class="tabs storeTabs">${tabs}</div>${logTabs(ui.instanceData)}<div id="detailView">
    <div class="labmetrics">${card(ui.totalCalls, s.calls, ui.includesFailures)}${card(
-      isDb ? ui.rows2 : ui.keys,
+      node.kind === 'custom' ? ui.servers2 : isDb ? ui.rows2 : ui.keys,
       rows,
       isDb ? ui.sqliteInMemory : ui.perInstanceStore
-    )}${card(
-      ui.hitRate,
-      s.hits + s.misses ? pct(s.hits / (s.hits + s.misses)) : '—',
-      ui.keyReads
-    )}${card(
+    )}${
+      node.kind === 'custom'
+        ? card(ui.netPending, s.world?.queue.length || 0, ui.netLive)
+        : node.kind === 'spanner'
+        ? card(
+            ui.spCurrent,
+            s.commitTs == null ? '—' : s.commitTs + ' ms',
+            'MVCC · ' + (s.history?.length || 0)
+          )
+        : card(ui.hitRate, s.hits + s.misses ? pct(s.hits / (s.hits + s.misses)) : '—', ui.keyReads)
+    }${card(
       ui.status,
       node.offline ? ui.offline : ui.online,
       node.connected ? ui.connectedToThisApi : ui.notLinkedToThisApi
@@ -1384,11 +1586,14 @@ async function inspectStore(id, showLogs = false) {
        : `<b>${ui.browseData}</b>`
    }
    <input id="filterStore" placeholder="${ui.filterKeysOrValues}" aria-label="${ui.filterKeysOrValues}">
-   <button id="skip">${ui.advance60S}</button><button id="offline" class="yellow">${
+   ${node.kind === 'custom' ? action('netOpen', ui.netStudio) : action('skip', ui.advance60S)}
+   <button id="offline" class="yellow">${
       node.offline ? ui.bringOnline : ui.takeOffline
     }</button>
    </div>
    ${knobs ? '<div class="storeTools">' + knobs + '</div>' : ''}
+   ${['redis','etcd'].includes(node.kind) && !examActive() ? '<div class="storeTools">' +
+     action('storeHardware', ui.hwTitle) + (n.hardware ? esc(window.hardwareLab.spec(n)) : ui.hwLegacy) + '</div>' : ''}
    <div id="storeRows"></div>
    ${
      isDb
@@ -1401,10 +1606,23 @@ async function inspectStore(id, showLogs = false) {
     )}${action('backMap', ui.backToCanvas2, true)}</div></div>`
   );
   bindLogs(n.id, showLogs);
+  if ($('netOpen')) $('netOpen').onclick = () => protocolEditor(n);
   const filter = (val) => json(val).toLowerCase().includes($('filterStore').value.toLowerCase());
-  const owner = n.type === 'redis' ? redisRouting.create(trafficModel.sizeOf(n), n.routing).owner : null;
+  const owner = node.kind === 'redis'
+    ? redisRouting.create(clusterModel.shards(n), n.routing).owner : null;
+  function ownerLabel(key) {
+    const shard = owner(key);
+    return 'M' + pad(n.cluster?.members.find(m => m.primary && m.shard === shard)?.id ?? shard + 1);
+  }
   function draw() {
-    if (isDb) {
+    if (node.kind === 'custom') {
+      $('storeRows').innerHTML = s.world
+        ? tableHTML(['ID', 'state', 'disk'], machineData.filter(filter).map(([id, m]) =>
+          [esc(id), '<pre>' + esc(json(m.state)) + '</pre>', '<pre>' + esc(json(m.disk)) + '</pre>'])) +
+          '<details><summary>' + ui.netLive + '</summary><pre>' + esc(json(s.world)) + '</pre></details>'
+        : '<p>' + ui.noDataYetSendARequest + '</p>';
+      $('dbNote').textContent = ui.netLazy;
+    } else if (isDb) {
       const t = selection.find((t) => t.name === $('tableName').value);
       const keys = Object.keys(t?.rows[0] || {});
       $('schema').textContent = t?.schema || ui.noTables;
@@ -1424,7 +1642,7 @@ async function inspectStore(id, showLogs = false) {
               .filter(filter)
               .map(([key, x, i]) => [
                 esc(key),
-                ...(owner ? ['M' + pad(owner(key) + 1)] : []),
+                ...(owner ? [ownerLabel(key)] : []),
                 esc(x.kind),
                 '<button class="cellValue" data-value="' +
                   i +
@@ -1485,7 +1703,7 @@ async function inspectStore(id, showLogs = false) {
   document
     .querySelectorAll('[data-inspect]')
     .forEach((b) => (b.onclick = () => inspectStore(+b.dataset.inspect, !$('logView').hidden)));
-  $('skip').onclick = () => mutate({ cmd: 'step', seconds: 60 });
+  if ($('skip')) $('skip').onclick = () => mutate({ cmd: 'step', seconds: 60 });
   $('offline').onclick = () => {
     checkpoint();
     n.offline = !n.offline;
@@ -1508,10 +1726,12 @@ async function inspectStore(id, showLogs = false) {
     }
     mutate({ cmd: 'reset' });
   };
+  if ($('storeHardware')) $('storeHardware').onclick = () => window.hardwareLab.configure(n, () => inspectStore(n.id));
   $('dropNode').onclick = () => deleteInstance(n);
   if (isDb) {
     $('tableName').onchange = draw;
-    $('statement').value = 'SELECT * FROM ' + datasets[levelId].table + ' LIMIT 5';
+    $('statement').value =
+      'SELECT * FROM ' + (node.kind === 'spanner' ? 'Accounts' : datasets[levelId].table) + ' LIMIT 5';
     $('executeSql').onclick = async () => {
       try {
         const result = await runWorker({ cmd: 'sql', node: n.id, sql: $('statement').value });
@@ -1533,28 +1753,44 @@ async function inspectStore(id, showLogs = false) {
 function projects() {
   openDialog(
     ui.projects,
-    projectRegistry
-      .map(
-        (p, i) =>
-          '<button class="choice ' +
-          (p === activeProject ? 'current' : '') +
-          '" data-project="' +
-          i +
-          '">' +
-          icon('box') +
-          '<span>' +
-          esc(projectTitle(p)) +
-          '<small>' +
-          (p.snapshot ? 'S3 + etcd' : datasets[p.domain || 0].table) +
-          ' · ' +
-          (p === activeProject ? ui.currentProject : ui.openProject) +
-          '</small></span></button>'
-      )
-      .join('') +
+    '<button class="trialNew" id="trialNew">' +
+      icon('plus') +
+      ui.trialStartNew +
+      '</button>' +
+      projectRegistry
+        .map(
+          (p, i) =>
+            '<button class="choice ' +
+            (p === activeProject ? 'current' : '') +
+            '" data-project="' +
+            i +
+            '">' +
+            icon('box') +
+            '<span>' +
+            esc(projectTitle(p)) +
+            '<small>' +
+            (p.blank
+              ? ui.trialBlank
+              : p.ids
+              ? 'POST /ids · 64 bit'
+              : p.id === 'ledger'
+              ? 'Spanner · Accounts'
+              : p.snapshot
+              ? 'S3 + etcd'
+              : datasets[p.domain || 0].table) +
+            ' · ' +
+            (p === activeProject ? ui.currentProject : ui.openProject) +
+            '</small></span></button>'
+        )
+        .join('') +
       `<p>${ui.eachProjectIsStoredSeparatelyIn}</p><div class="projectForm"><input id="pName" maxlength="26" placeholder="${ui.newProjectName}"><select id="pDomain">` +
       selectOpts(
-        datasets.map((d, i) => [i, d.table + ' · ' + levels[i].title]),
-        0
+        [
+          ['blank', ui.trialBlank],
+          ...datasets.map((d, i) => [i, d.table + ' · ' + levels[i].title]),
+          ['ids', ui.idTitle],
+        ],
+        'blank'
       ) +
       '</select></div><div class="row">' +
       action('forkProject', ui.duplicateDesign) +
@@ -1566,7 +1802,12 @@ function projects() {
   );
   $('exportDesign').onclick = () => {
     const a = document.createElement('a');
-    const data = json({ format: 'stackrush-1', title: projectTitle(activeProject), graph });
+    const data = json({
+      format: 'stackrush-1',
+      title: projectTitle(activeProject),
+      graph,
+      trials: window.trialEditor.saved(),
+    });
     a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
     a.download = 'StackRush-' + projectTitle(activeProject) + '.json';
     a.click();
@@ -1581,15 +1822,19 @@ function projects() {
       if (file.size > 4000000) throw Error(ui.designFileExceeds4Mb);
       const data = JSON.parse(await file.text());
       const imported = readDesign(data);
+      const trials = window.trialEditor.read(data.trials);
       if (!error.isConnected || !$('modal').open) return;
       const project = {
         id: String(Date.now()),
         title: String(data.title || ui.importedProject).slice(0, 26),
         domain: imported.domain,
+        ids: !!imported.idLab,
+        blank: !!imported.blank,
       };
       projectRegistry.push(project);
       writeLocal('projectsV1', projectRegistry);
       writeLocal('project-' + project.id, imported);
+      if (trials) writeLocal('trials-' + project.id, trials);
       closeDialog();
       useProject(project);
       toast(ui.importedASeparateProjectReviewThe);
@@ -1604,36 +1849,70 @@ function projects() {
         closeDialog();
         const p = projectRegistry[+b.dataset.project];
         if (p !== activeProject) useProject(p);
+        if (graph.idLab) idLabEditor();
       })
   );
   function create(fork) {
-    const domain = fork ? levelId : +$('pDomain').value;
+    const ids = fork ? !!graph.idLab : $('pDomain').value === 'ids';
+    const blank = fork ? !!graph.blank : $('pDomain').value === 'blank';
+    const domain = ids || blank ? 0 : fork ? levelId : +$('pDomain').value;
     const project = {
       id: String(Date.now()),
+      ids,
+      blank,
       snapshot: fork && !!activeProject.snapshot,
       title:
         $('pName').value.trim() ||
         (fork
           ? projectTitle(activeProject) + ` ${ui.copy}`
-          : levels[domain].title + ' ' + (projectRegistry.length + 1)),
+          : (blank ? ui.trialBlank : ids ? ui.idTitle : levels[domain].title) +
+            ' ' +
+            ((blank ? projectRegistry.filter((p) => p.blank) : projectRegistry).length + 1)),
       domain,
     };
     projectRegistry.push(project);
     writeLocal('projectsV1', projectRegistry);
-    if (fork) writeLocal('project-' + project.id, graph);
+    if (fork) {
+      writeLocal('project-' + project.id, graph);
+      const trials = window.trialEditor.saved();
+      if (trials) writeLocal('trials-' + project.id, trials);
+    }
     closeDialog();
     useProject(project);
+    if (graph.idLab) idLabEditor();
   }
+  $('trialNew').onclick = () => {
+    $('pDomain').value = 'blank';
+    create(false);
+  };
   $('createProject').onclick = () => create(false);
   $('forkProject').onclick = () => create(true);
 }
 function protoHelp() {
+  const extras = activeProject.exercise == null
+    ? action('openSignals', ui.sigEntry) + action('guideMachines', ui.mcBuild)
+    : '';
+  const links = extras ? {
+    openSignals: () => window.signalWorkshop.open(),
+    guideMachines: () => window.machineWorkshop.open(),
+  } : {};
+  if (graph.blank) {
+    openDialog(
+      ui.gettingStarted,
+      `<p><b>${ui.trialBlank}</b><br>${ui.trialStart}</p><p>${ui.trialMachine}</p><p><b>${ui.trialSetup}</b><br>${ui.trialSetupHint}</p><p><b>${ui.trials}</b><br>${ui.trialWorking}</p><p>${ui.trialModel}</p><div class="row">` +
+        extras + action('openTrials', ui.trials) +
+        action('done', ui.done, true) +
+        '</div>',
+      { ...links, done: closeDialog, openTrials: window.trialEditor.open }
+    );
+    return;
+  }
   openDialog(
     ui.gettingStarted,
     `<p><b>${ui.label1SendGetTwice}</b><br>${ui.defaultExampleFirstQueryMissesRedis}</p><p><b>${ui.label2WatchTheDataChange}</b><br>${ui.clickRedisServiceDataLogsTo}</p><p><b>${ui.label3BuildAnEndpoint}</b><br>${ui.clickApiEditEndpointLogicTo}</p><p>${ui.executeRequestJsonArrayInOrder}</p><p><b>${ui.label4FindABottleneck}</b><br>${ui.tryTheHotKeyDrillOn}</p><p><b>${ui.label5CompareCostAndReliability}</b><br>${ui.openCostAndPinTheEstimate}</p><div class="row">` +
-      action('done', ui.start2, true) +
+      extras + action('done', ui.start2, true) +
       '</div>',
-    { done: closeDialog }
+    { ...links, done: closeDialog }
   );
 }
 function resetPrototype() {
@@ -1729,6 +2008,116 @@ $('toGame').onclick = () => {
 switchApp(load('appMode', 'proto') === 'proto');
 resumeLanguageSwitch();
 
+// A separate design so the example never edits the user's active API.
+function ledgerProject() {
+  const g = newPrototype(0);
+  g.nodes = g.nodes.slice(0, 2);
+  g.nodes[1].x = 46;
+  g.nodes.push({
+    ...makeNode('spanner', 2, 78, 51, datasets[0]),
+    alias: 'spanner',
+    servers: 2,
+    spanner: spannerModel.config({ client: 0 }),
+  });
+  g.nextId = 3;
+  g.edges = [
+    [0, 1],
+    [1, 2],
+  ];
+  const transfer = { from: 1, to: 7001, amount: 25 };
+  const route = (id, method, path, input, source) => ({
+    id,
+    api: 1,
+    method,
+    path,
+    input: json(input),
+    sample: json(input),
+    language: 'js',
+    variants: ledgerVariants(id),
+    source,
+  });
+  const read = 'SELECT balance FROM Accounts WHERE id = ?';
+  g.routes = [
+    route(
+      1,
+      'POST',
+      '/transfer',
+      transfer,
+      `const {from, to, amount} = req;
+if (![from, to, amount].every(Number.isSafeInteger) || from === to || amount <= 0 ||
+    (req.requestId != null && (typeof req.requestId !== "string" || !req.requestId)))
+  return reply(400, "Invalid transfer");
+function transfer() {
+  spanner.begin();
+  if (req.requestId) {
+    const old = spanner.query("SELECT * FROM Receipts WHERE request_id = ?", [req.requestId]);
+    if (old) {
+      spanner.rollback();
+      if (old.sender !== from || old.recipient !== to || old.amount !== amount)
+        return reply(409, "Request ID reused");
+      return {alreadyApplied:true};
+    }
+  }
+  const debit = spanner.query("${read}", [from]);
+  const credit = spanner.query("${read}", [to]);
+  if (!debit || !credit || debit.balance < amount) {
+    spanner.rollback();
+    return reply(409, "Transfer rejected");
+  }
+  spanner.run("UPDATE Accounts SET balance = balance - ? WHERE id = ?", [amount, from]);
+  spanner.run("UPDATE Accounts SET balance = balance + ? WHERE id = ?", [amount, to]);
+  if (req.requestId)
+    spanner.run("INSERT INTO Receipts VALUES (?,?,?,?)", [from,to,amount,req.requestId]);
+  return spanner.commit();
+}
+try {
+  return transfer();
+} catch (error) {
+  if (!error.message.includes("ABORTED")) throw error;
+  sleep(5);
+  return transfer();
+}`
+    ),
+    route(2, 'GET', '/balance', { id: 1 }, `return spanner.query("${read}", [req.id]) || notFound();`),
+    route(
+      3,
+      'GET',
+      '/balance/stale',
+      { id: 1, staleMs: 15000 },
+      `return spanner.query("${read}", [req.id], req.staleMs) || notFound();`
+    ),
+    route(4, 'GET', '/total', {}, 'return spanner.query("SELECT SUM(balance) AS total FROM Accounts");'),
+  ];
+  const check = (i, input, body) => ({
+    route: g.routes[i].method + ' ' + g.routes[i].path,
+    input,
+    status: 200,
+    ...(body ? { body } : {}),
+  });
+  g.tests = [
+    check(0, transfer),
+    check(1, { id: 1 }, { balance: 975 }),
+    check(1, { id: 7001 }, { balance: 1025 }),
+    check(2, { id: 1, staleMs: 15000 }, { balance: 1000 }),
+    { ...check(2, { id: 1, staleMs: 15000 }, { balance: 975 }), advance: 16 },
+    { ...check(0, { ...transfer, amount: 5000 }), status: 409 },
+    check(3, {}, { total: 3000 }),
+    { ...check(0, transfer), impair: { service: 'spanner', kind: 'region' } },
+    check(1, { id: 1 }, { balance: 950 }),
+    { ...check(0, transfer), impair: { service: 'spanner', kind: 'abort' } },
+    check(1, { id: 1 }, { balance: 925 }),
+    {
+      ...check(0, { ...transfer, requestId: 'demo-42' }),
+      status: 500,
+      impair: { service: 'spanner', kind: 'ack' },
+    },
+    check(0, { ...transfer, requestId: 'demo-42' }, { alreadyApplied: true }),
+    check(1, { id: 1 }, { balance: 900 }),
+    check(3, {}, { total: 3000 }),
+  ];
+  return g;
+}
+
 // A small, deliberately inspectable snapshot protocol. Publishing the head may
 // fail after the immutable object has been written. That object remains visible.
 function snapshotProject() {
@@ -1813,7 +2202,8 @@ boolean commitSnapshot(Map<String,Object> data) {
 if not commit_snapshot(req):
     return reply(409, "Version conflict")
 return reply(201, read_snapshot(req["table"]))`,
-    java: `if (req.get("table") == null || req.get("id") == null || req.get("rows") == null)
+    java: `if (req.get("table") == null || "".equals(req.get("table")) ||
+    req.get("id") == null || "".equals(req.get("id")) || !(req.get("rows") instanceof List))
     return reply(400, "Missing table, id or rows");
 if (!commitSnapshot(req)) return reply(409, "Version conflict");
 return reply(201, readSnapshot(req.get("table")));`,
@@ -1900,7 +2290,16 @@ function testStep(step, index) {
     fail(ui.pleaseFillInTheExpectedStatus);
   if ('impair' in step) {
     const instance = servicesFor().find((n) => n.alias === step.impair?.service);
-    if (!instance || !['partition', 'slow', 'ack', 'loss'].includes(step.impair.kind))
+    if (
+      !instance ||
+      ![
+        'partition',
+        'slow',
+        'ack',
+        'loss',
+        ...(instance?.kind === 'spanner' ? ['region', 'abort'] : []),
+      ].includes(step.impair.kind)
+    )
       fail(ui.checkTheServiceAndKindFor);
     result.impair = { id: instance.id, kind: step.impair.kind };
   }
@@ -2069,8 +2468,23 @@ function readDesign(data) {
       const count = sql ? n.shards : n.servers;
       if (count != null && n.type !== 'etcd') trafficModel.resize(out, count);
     }
-    if (n.type === 'redis' && n.routing != null)
-      out.routing = redisRouting.create(trafficModel.sizeOf(out), n.routing).plan;
+    if (n.type === 'custom') {
+      out.custom = customModel.validate(n.custom);
+      out.servers = out.custom.nodes;
+    }
+    if (n.type === 'spanner') out.spanner = spannerModel.config(n.spanner);
+    if (n.hardware != null) {
+      check(['redis', 'etcd'].includes(adapters[n.type]));
+      out.hardware = hardwareModel.validate(n.hardware);
+    }
+    if (n.cluster != null) {
+      check(['mysql', 'redis'].includes(adapters[n.type]));
+      out.cluster = clusterModel.validate(n.cluster);
+      if (isSql(n.type)) out.shards = clusterModel.shards(out);
+      else out.servers = out.cluster.members.length;
+    }
+    if ((n.type === 'redis' || (out.cluster && n.type === 'cache')) && n.routing != null)
+      out.routing = redisRouting.create(clusterModel.shards(out), n.routing).plan;
     ids.set(n.id, n.type);
     const kind = adapters[n.type];
     if (kind) {
@@ -2093,7 +2507,9 @@ function readDesign(data) {
           ? ids.get(b) === 'api'
           : ids.get(a) === 'api'
           ? adapters[ids.get(b)]
-          : adapters[ids.get(a)] === 'redis' && adapters[ids.get(b)] === 'mysql' && !origins.has(a))
+          : adapters[ids.get(a)] === 'redis' &&
+            ['mysql', 'spanner'].includes(adapters[ids.get(b)]) &&
+            !origins.has(a))
     );
     if (adapters[ids.get(a)] === 'redis') origins.add(a);
     return [a, b];
@@ -2122,6 +2538,15 @@ function readDesign(data) {
       input: r.input,
       sample: typeof r.sample === 'string' ? r.sample : r.input,
     };
+    const tutorial = r.redisPlay;
+    if (
+      tutorial && validId(tutorial.origin) && adapters[ids.get(tutorial.service)] === 'redis' &&
+      ['count','first'].includes(tutorial.kind) && typeof tutorial.prefix === 'string' &&
+      /^play:(count|first)(-\d+)?:$/.test(tutorial.prefix)
+    ) {
+      const {origin, service, kind, prefix} = tutorial;
+      out.redisPlay = {origin, service, kind, prefix};
+    }
     const c = r.recipe || r.lastTemplate;
     if (
       c &&
@@ -2135,19 +2560,29 @@ function readDesign(data) {
       typeof c.key === 'string' &&
       typeof c.value === 'string' &&
       /^[a-zA-Z_]\w*$/.test(c.key) &&
-      (!patternServices[c.pattern].includes('mysql') || d.fields.includes(c.key)) &&
+      (!patternServices[c.pattern].some((s) => ['mysql', 'spanner'].includes(s)) ||
+        d.fields.includes(c.key)) &&
       Object.entries(c.clients || {}).every(
         ([kind, name]) => Object.hasOwn(apiDocs, kind) && aliases.has(name)
-      ) &&
-      (c === r.lastTemplate || recipeCode(c, d, out.language) === r.source)
+      )
     ) {
       if (c === r.lastTemplate) out.lastTemplate = c;
-      else out.recipe = c;
+      else {
+        const matched = matchedTemplateSource(c, d, out.language, r.source);
+        if (matched) {
+          out.recipe = c;
+          out.source = matched;
+        }
+      }
     }
     return out;
   });
   check(handlers.length && nodes.every((n) => n.type !== 'api' || handlers.some((r) => r.api === n.id)));
   return {
+    ...(g.blank === true ? { blank: true } : {}),
+    ...(g.circuits ? { circuits: circuitLab.read(g.circuits) } : {}),
+    ...(typeof g.setup === 'string' && g.setup ? { setup: g.setup } : {}),
+    ...(g.idLab ? { idLab: idDesign.validate(g.idLab) } : {}),
     nodes,
     edges,
     routes: handlers,

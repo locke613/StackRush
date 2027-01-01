@@ -81,6 +81,8 @@ function resumeLanguageSwitch() {
   } else if (!proto && levels[resume.level]) initialize(resume.level);
 }
 function projectTitle(project) {
+  if (project.id === 'ids') return ui.idTitle;
+  if (project.id === 'ledger') return ui.spLedger;
   if (project.id === 'demo') return ui.urlShortener;
   if (project.id === 'snapshots') return ui.snapshotCommits;
   if (/^origin\d+$/.test(project.id)) return ui.readThroughCache;

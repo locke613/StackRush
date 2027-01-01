@@ -329,3 +329,113 @@ test('The offline worker reports service errors in the selected language and lea
     startWorker();
   }
 });
+
+const spannerJob = (source, opts = {}, spanner = {}) =>
+  job(source, { services: [client(8, 'spanner', { spanner })], ...opts });
+const debit = 'spanner.run("UPDATE Accounts SET balance=balance-25 WHERE id=?", [1]);';
+const balance = 'SELECT balance FROM Accounts WHERE id=?';
+test('Spanner snapshots survive reload and readAt uses an inclusive commit timestamp', async () => {
+  const first = await spannerJob(`spanner.begin(); ${debit}
+    spanner.run("UPDATE Accounts SET balance=balance+25 WHERE id=?", [7001]);
+    return spanner.commit();`);
+  const ack = first.responses[0].body;
+  assert.equal(ack.twoPhase, true);
+  assert.ok(ack.commitTs < first.state.time);
+  const result = await spannerJob(
+    `return [
+    spanner.readAt("${balance}",[1],req.t-1),
+    spanner.readAt("${balance}",[1],req.t),
+    spanner.query("${balance}",[1],15000),
+    spanner.query("${balance}",[1]),
+    spanner.query("SELECT SUM(balance) AS total FROM Accounts")
+  ];`,
+    { state: first.state, requests: [{ t: ack.commitTs }] }
+  );
+  assert.deepEqual(result.responses[0].body, [
+    { balance: 1000 },
+    { balance: 975 },
+    { balance: 1000 },
+    { balance: 975 },
+    { total: 3000 },
+  ]);
+});
+test('Spanner rolls back failed transactions, including statements caught by the handler', async () => {
+  const result = await spannerJob(`spanner.begin(); ${debit}
+    try { spanner.run("UPDATE Accounts SET balance=-1 WHERE id=?", [7001]); }catch(e){}
+    return spanner.query("${balance}",[1]);`);
+  assert.equal(result.responses[0].body.balance, 1000);
+  assert.ok(result.audit.some((e) => e.op === 'ROLLBACK'));
+  const rejected = await spannerJob(`return spanner.query("DELETE FROM Accounts");`);
+  assert.equal(rejected.responses[0].status, 500);
+});
+test('A lost ACK follows a durable commit, an injected ABORTED rolls back before a retry', async () => {
+  const tx = 'spanner.begin();' + debit + 'return spanner.commit();';
+  const step = (handler, kind) => ({
+    handler,
+    connected: [8],
+    api: 1,
+    input: {},
+    effects: kind ? [{ id: 8, kind }] : [],
+  });
+  const result = await spannerJob('', {
+    cmd: 'test',
+    steps: [
+      step(tx, 'abort'),
+      step(`return spanner.query("${balance}",[1]);`),
+      step(tx, 'ack'),
+      step(`return spanner.query("${balance}",[1]);`),
+      step(`function transfer(){${tx}}try{return transfer();}catch(e){return transfer();}`, 'abort'),
+      step(`return spanner.query("${balance}",[1]);`),
+    ],
+  });
+  assert.deepEqual(
+    result.responses.map((r) => r.status),
+    [500, 200, 500, 200, 200, 200]
+  );
+  assert.deepEqual(
+    [1, 3, 5].map((i) => result.responses[i].body.balance),
+    [1000, 975, 950]
+  );
+});
+test('During quorum loss a safe historical snapshot can be read while writes fail', async () => {
+  const noLeader = { down: [0, 1, 4] };
+  const result = await spannerJob(`${debit} return true;`, {}, noLeader);
+  assert.match(result.responses[0].error, /UNAVAILABLE/);
+  const stale = await spannerJob(
+    `return spanner.query("${balance}",[1],15000);`,
+    { state: result.state },
+    noLeader
+  );
+  assert.equal(stale.responses[0].body.balance, 1000);
+  const expired = await spannerJob(
+    `sleep(16000); return spanner.query("${balance}",[1],15000);`,
+    { state: result.state },
+    noLeader
+  );
+  assert.match(expired.responses[0].error, /UNAVAILABLE/);
+});
+test('Snapshot retention expires old versions instead of returning a newer value', async () => {
+  const result = await spannerJob(
+    `for(let i=0;i<12;i++){${debit}}return spanner.readAt("${balance}",[1],0);`
+  );
+  assert.match(result.responses[0].error, /OUT_OF_RANGE/);
+  assert.ok(result.state.stores[8].history.length <= 10);
+});
+
+test('Read-through Redis can use Spanner as its only origin, respecting quorum and cache hits', async () => {
+  const cache = client(2, 'redis', { origin: 8 });
+  const sp = client(8, 'spanner', { connected: false });
+  const first = await job(through, { services: [cache, sp] });
+  assert.deepEqual(
+    first.traces.map((t) => t.op),
+    ['get', 'query', 'set']
+  );
+  assert.equal(first.traces[1].spanner.stage, 'Strong');
+  assert.equal(first.traces[1].from, 2);
+  sp.spanner = { down: [0, 1, 4] };
+  const hit = await job(through, { services: [cache, sp], state: first.state });
+  assert.equal(hit.responses[0].body, datasets[0].rows[0].target_url);
+  assert.equal(hit.traces.length, 1);
+  const cold = await job(through, { services: [cache, sp] });
+  assert.match(cold.responses[0].error, /UNAVAILABLE/);
+});

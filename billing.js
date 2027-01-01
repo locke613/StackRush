@@ -5,8 +5,10 @@ const billingModel = (() => {
   // USD per machine-month, USD per million operations
   const rates = {
     api: [36, 0.025],
+    custom: [36, 0.025],
     redis: [48, 0.012],
     mysql: [86, 0.14],
+    spanner: [300, 0],
     kafka: [74, 0.06],
     etcd: [32, 0.05],
     s3: [8, 0.42],
@@ -27,10 +29,15 @@ const billingModel = (() => {
   function price(n, cfg = {}, options = defaults) {
     const type = { db: 'mysql', cache: 'redis', queue: 'kafka' }[n.type] || n.type;
     const [monthly, unit] = rates[type];
-    const factor =
-      { api: (cfg.cpu || 8) / 8, mysql: (cfg.pool || 32) / 32, redis: (cfg.cacheSlots || 24) / 24 }[
-        type
-      ] || 1;
+    const factors = {
+      spanner: n.spanner?.topology === 'regional' ? 1 : n.spanner?.topology === 'west' ? 2.1 : 1.8,
+      api: (cfg.cpu || 8) / 8,
+      mysql: (cfg.pool || 32) / 32,
+      redis: (cfg.cacheSlots || 24) / 24,
+    };
+    const factor = n.hardware && (type === 'redis' || type === 'etcd')
+      ? (typeof module === 'undefined' ? hardwareModel : require('./hardware')).factor(n.hardware)
+      : factors[type] || 1;
     return { machine: (options.machines?.[type] ?? monthly) * factor, unit, type };
   }
   function benchmark(result) {
@@ -45,8 +52,8 @@ const billingModel = (() => {
   function manual(batch, rps) {
     const weight = rps / batch.length;
     const traffic = { calls: {}, bytes: 0, good: 0, rps };
-    function count(id) {
-      traffic.calls[id] = (traffic.calls[id] || 0) + weight;
+    function count(id, operations = 1) {
+      traffic.calls[id] = (traffic.calls[id] || 0) + operations * weight;
     }
     for (const e of batch) {
       count('api' + e.api);
@@ -54,8 +61,10 @@ const billingModel = (() => {
       if (e.out.status >= 200 && e.out.status < 400) traffic.good += weight;
       for (const t of e.traces)
         if (t.id != null) {
-          count(t.id);
-          if (!t.local) traffic.bytes += (t.bytes || 100) * weight;
+          // Replication consumes service operations but no client-facing bandwidth.
+          const peers = t.hardware?.peer && t.write && (!t.error || t.noReply) ? t.hardware.online - 1 : 0;
+          count(t.id, 1 + (t.copies?.length || peers));
+          if (!t.local) traffic.bytes += (t.bytes || t.hardware?.bytes || 100) * weight;
         }
     }
     return traffic;

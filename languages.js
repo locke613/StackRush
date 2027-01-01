@@ -38,11 +38,21 @@ function javaRuntime() {
     Long = { parseLong: Integer.parseInt, valueOf: Number },
     Double = { parseDouble: Number };
   const Objects = { equals: (a, b) => a === b };
+  // JSON values cross the sandbox boundary as primitives, not boxed objects.
+  const __instanceOf = (value, type) => {
+    if (type === 'String') return typeof value === 'string';
+    if (type === 'Number') return typeof value === 'number';
+    if (type === 'Boolean') return typeof value === 'boolean';
+    if (type === 'List') return Array.isArray(value);
+    if (type === 'Map') return value != null && typeof value === 'object' && !Array.isArray(value);
+    return value != null;
+  };
   const System = { out: { println: console.log, print: console.log }, err: { println: console.error } };
   const __j = (o, op, ...args) => {
     if (o == null) throw Error('NullPointerException · ' + op);
     const [k, v] = args;
     if (o === String && op === 'valueOf') return String(k);
+    if (o === Objects && op === 'equals') return Objects.equals(k, v);
     if (op === 'equals') return o === k;
     if (op === 'equalsIgnoreCase') return o.toLowerCase() === k.toLowerCase();
     if (op === 'getMessage') return o.message;
@@ -118,6 +128,12 @@ function compileJava(source, library = '', policy = false) {
         return '(' + raw(n.getChild('Definition')) + ')';
       case 'CastExpression':
         return '(' + emit(last) + ')';
+      case 'InstanceofExpression': {
+        const type = raw(last);
+        if (policy || cs.length !== 3 || !['String', 'Number', 'Boolean', 'List', 'Map', 'Object'].includes(type))
+          unsupported();
+        return '__instanceOf(' + emit(first) + ',' + JSON.stringify(type) + ')';
+      }
       case 'EnhancedForStatement': {
         const spec = n.getChild('ForSpec');
         return (
@@ -206,7 +222,7 @@ function loaderArgs(c) {
     .map((v) => JSON.stringify(v))
     .join(', ');
 }
-function otherRecipe(config, d, language) {
+function otherRecipe(config, d, language, legacyJava = false) {
   const { key, value, pattern, ttl, prefix, fallback, limit = 5 } = config;
   const {
     redis = 'redis',
@@ -224,7 +240,10 @@ function otherRecipe(config, d, language) {
   const list = (xs) => (py ? '[' + xs + ']' : 'List.of(' + xs + ')');
   const sql = q('SELECT * FROM ' + d.table + ' WHERE ' + key + ' = ?');
   const update = q('UPDATE ' + d.table + ' SET ' + d.payload + ' = ? WHERE ' + key + ' = ?');
-  const define = (name, expr) => (py ? '' : 'var ') + name + ' = ' + expr + (py ? '' : ';');
+  // The old Java generator used var. Reproduce that exact output only when
+  // checking whether a saved handler still belongs to its template.
+  const define = (name, expr, type = 'Object') =>
+    (py ? '' : legacyJava ? 'var ' : type + ' ') + name + ' = ' + expr + (py ? '' : ';');
   const stmt = (s) => s + (py ? '' : ';');
   const cond = (test, action) =>
     py ? 'if ' + test + ':\n    ' + action : 'if (' + test + ') ' + action + ';';
@@ -232,7 +251,7 @@ function otherRecipe(config, d, language) {
     cond(expr + (py ? ' is None' : ' == null'), 'return reply(400, ' + q('Missing ' + desc) + ')');
   const guard = missing(k, key);
   const db = [
-    define('row', mysql + '.query(' + sql + ', ' + list(k) + ')'),
+    define('row', mysql + '.query(' + sql + ', ' + list(k) + ')', 'Map<String, Object>'),
     cond(py ? 'row is None' : 'row == null', 'return notFound()'),
   ];
   const select = value === '*' ? 'row' : field('row', value);
@@ -249,7 +268,7 @@ function otherRecipe(config, d, language) {
         : ['} catch (Exception e) {', '    System.out.println(e.getMessage());', '}']),
     ];
   };
-  const useKey = define('key', keyExpr);
+  const useKey = define('key', keyExpr, 'String');
   const ret = (x) => stmt('return ' + x);
   const set = stmt(redis + '.set(key, value, ' + ttl + ')');
   const result = (lines) => [guard, ...lines].join('\n');
@@ -274,13 +293,19 @@ function otherRecipe(config, d, language) {
         ...safe([set]),
         ret('value'),
       ]);
+    case 'spanner':
+      return result([
+        define('row', (config.clients?.spanner || 'spanner') + '.query(' + sql + ', ' + list(k) + ')', 'Map<String, Object>'),
+        db[1],
+        ret(select),
+      ]);
     case 'sql':
       return result([...db, ret(select)]);
     case 'write':
       return result([
         missing(payload, d.payload),
-        define('result', mysql + '.run(' + update + ', ' + list(payload + ', ' + k) + ')'),
-        cond('result.get("changes") == 0', 'return notFound()'),
+        define('result', mysql + '.run(' + update + ', ' + list(payload + ', ' + k) + ')', 'Map<String, Number>'),
+        cond('result.get("changes")' + (py || legacyJava ? '' : '.intValue()') + ' == 0', 'return notFound()'),
         stmt(redis + '.delete(' + keyExpr + ')'),
         ret('result'),
       ]);
@@ -295,7 +320,7 @@ function otherRecipe(config, d, language) {
     case 'limit':
       return result([
         useKey,
-        define('count', redis + '.incr(key)'),
+        define('count', redis + '.incr(key)', 'long'),
         cond('count == 1', redis + '.expire(key, ' + ttl + ')'),
         cond(
           'count > ' + limit,
@@ -305,7 +330,7 @@ function otherRecipe(config, d, language) {
       ]);
     case 'event':
       return result([
-        define('offset', kafka + '.produce("updates", req, ' + k + ')'),
+        define('offset', kafka + '.produce("updates", req, ' + k + ')', 'long'),
         ret('reply(202, ' + (py ? '{"offset": offset}' : 'Map.of("offset", offset)') + ')'),
       ]);
     case 'object':
@@ -314,7 +339,7 @@ function otherRecipe(config, d, language) {
       return result([
         missing('req.get("next")', 'next'),
         useKey,
-        define('ok', etcd + '.compareAndSwap(key, req.get("expected"), req.get("next"))'),
+        define('ok', etcd + '.compareAndSwap(key, req.get("expected"), req.get("next"))', 'boolean'),
         ret(
           py
             ? 'reply(200 if ok else 409, {"ok": ok, "current": ' + etcd + '.get(key)})'
@@ -325,7 +350,8 @@ function otherRecipe(config, d, language) {
       return ret('req');
   }
 }
-if (typeof module !== 'undefined') module.exports = { parseLang, compileJava, languageJob, otherRecipe };
+if (typeof module !== 'undefined')
+  module.exports = { parseLang, compileJava, languageJob, otherRecipe, loaderArgs };
 
 // Challenge hooks are evaluated for every traffic sample. Normalize their small,
 // finite expression language into the existing checked policy interpreter.

@@ -6,7 +6,10 @@ const model =
     : require('./policy.js');
 const trafficCore = typeof module === 'undefined' ? trafficModel : require('./traffic');
 const challengeRedis = typeof module === 'undefined' ? redisRouting : require('./redis');
+const geoSQL = typeof module === 'undefined' ? spannerModel : require('./spanner');
 const parts = {
+  custom: [ui.netService, ui.netTag, 1000, 1, ui.netHelp],
+  spanner: ['Spanner', ui.spDistributed, 8500, 6, ui.spDescription],
   redis: ['Redis', ui.memoryCache, 15500, 1, ui.placeAfterTheApiAndTune],
   mysql: ['MySQL', ui.relationalDb, 7800, 12, ui.tuneQueriesWithClusteredPrimaryKeys],
   kafka: ['Kafka', ui.eventStream, 10500, 3, ui.placeBetweenApiAndStorageTo],
@@ -100,11 +103,11 @@ function allowed(from, to) {
     limit: ['lb', 'api', 'cdn'],
     lb: ['api', 'limit', 'cdn'],
     cdn: ['api', 'limit', 'lb'],
-    api: ['cache', 'redis', 'db', 'mysql', 'queue', 'kafka', 's3', 'etcd'],
-    cache: ['db', 'mysql', 'queue', 'kafka', 's3', 'etcd'],
-    redis: ['db', 'mysql', 'queue', 'kafka', 's3', 'etcd'],
-    queue: ['db', 'mysql', 's3', 'etcd'],
-    kafka: ['db', 'mysql', 's3', 'etcd'],
+    api: ['cache', 'redis', 'db', 'mysql', 'queue', 'kafka', 's3', 'etcd', 'spanner'],
+    cache: ['db', 'mysql', 'queue', 'kafka', 's3', 'etcd', 'spanner'],
+    redis: ['db', 'mysql', 'queue', 'kafka', 's3', 'etcd', 'spanner'],
+    queue: ['db', 'mysql', 's3', 'etcd', 'spanner'],
+    kafka: ['db', 'mysql', 's3', 'etcd', 'spanner'],
     s3: ['etcd'],
   }[from]?.includes(to);
 }
@@ -252,6 +255,57 @@ function simulate(graph, wave, index = 0, traceId = -1) {
     };
     const number = (x, min, max, int = false) =>
       Number.isFinite(x) && x >= min && x <= max && (!int || Number.isInteger(x));
+    if (type === 'spanner') {
+      const c = geoSQL.cluster(n.spanner);
+      const machines = (s.machines = Array.from({ length: trafficCore.sizeOf(n) }, trafficCore.machine));
+      const ranges = (s.splits = Array(8).fill(0));
+      const locks = new Map();
+      for (const j of input) {
+        const a = rule.exec(j.req, vars);
+        if (!['string', 'number'].includes(typeof a?.key) || !number(a.staleMs ?? 0, 0, 3600000, true))
+          fail(ui.spPolicyHelp);
+        const write = j.req.write;
+        const split = geoSQL.split(a.key, c.cfg.layout);
+        const host = machines[split % machines.length];
+        const plan = geoSQL.plan(c, write, 1, write ? 0 : a.staleMs || 0);
+        const work = (write ? 2.4 : 1) / (wave[5] || 1);
+        bytes += j.count * (write ? 280 : 180);
+        ranges[split] += j.count * work;
+        if (write) locks.set(a.key, (locks.get(a.key) || 0) + j.count);
+        trafficCore.visit(host, String(a.key), write, j.count, j.count * work);
+        j.geo = { host, plan, split, key: a.key, age: write ? 0 : a.staleMs || 0 };
+      }
+      for (const m of machines) m.load = (m.work * machines.length) / capacity;
+      for (const j of input) {
+        const { host, plan, split, key, age } = j.geo;
+        const contention = j.req.write ? (locks.get(key) * plan.durable) / 1000 : 0;
+        const load = Math.max(host.load, ranges[split] / 2600, contention);
+        const wait = pressure(load, 7);
+        if (j.req.write) host.lockLoad = Math.max(host.lockLoad || 0, contention);
+        const fraction = plan.available && c.leader ? 1 / Math.max(1, load) : 0;
+        host.wait += wait * j.count;
+        host.errors += (1 - fraction) * j.count;
+        j.time += plan.ms + wait;
+        const lost = j.count * (1 - fraction);
+        const old = j.count * fraction * Math.min(0.85, (writes * age) / 2800000);
+        s.dropped += lost + old;
+        stale += old * (j.group || 1);
+        respond(j, lost + old, true);
+        note(
+          n,
+          j,
+          plan.stage + ' · S' + split + ' · ' + c.votes + '/' + c.majority + ' · ' + plan.ms + ' ms'
+        );
+        done(j, j.count * fraction - old, 0);
+      }
+      for (let i = 0; i < ranges.length; i++) {
+        const m = machines[i % machines.length];
+        m.load = Math.max(m.load, ranges[i] / 2600, m.lockLoad || 0);
+      }
+      Object.assign(s, trafficCore.diagnose(machines));
+      continue;
+    }
+
     if (type === 'etcd') {
       const quorum = Math.floor(n.members / 2) + 1,
         online = n.members - n.failed;

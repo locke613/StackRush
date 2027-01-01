@@ -187,6 +187,8 @@ function benchmarkForm() {
       const windows = [cfg, ...cfg.extra];
       for (const [idx, win] of windows.entries()) {
         if (win.begin >= win.end) throw Error(ui.recoveryTimeMustBeLaterThan);
+        if (['region', 'abort'].includes(win.fault) && findNode(win.target)?.type !== 'spanner')
+          throw Error(ui.spChoose);
         if (win.fault === 'flush' && !['cache', 'redis', 'cdn'].includes(findNode(win.target)?.type))
           throw Error(ui.toClearEventsPleaseSelectA);
         if (!win.target && !['duplicate', 'none'].includes(win.fault))
@@ -321,6 +323,7 @@ function benchmarkReport(result) {
       ui.msTimeoutApprox
     } ${fmt(phases.reduce((a, p) => a + p.timeOut, 0))} ${ui.requests4}</div>
  ${tableHTML([ui.resources, ui.slots, ui.callsSec, ui.utilization, ui.avgQueue, ui.trafficMbps], rows)}
+ ${window.hardwareLab.pressure(result.pools.filter(r => r.hardware).map(r => r.hardware))}
  <div class="row"><b>${ui.requestReplay}</b><span id="frameNo"></span></div>
  <input type="range" min="0" max="35" value="0" id="traceSlider" aria-label="${
    ui.replayedRequests
@@ -377,7 +380,7 @@ function benchmarkReport(result) {
               ' → ' +
               (t.error || t.value || '') +
               ' · ' +
-              t.ms +
+              metric(t.ms) +
               ' ms'
           )
         )
@@ -961,11 +964,16 @@ function forkExample(a, improve = false) {
       Object.assign(route, {
         language: 'js',
         source: solutions[a.id][i],
+        variants: interviewVariants(a.id, i),
         input: json(input),
         recipe: null,
+        lastTemplate: null,
       });
     }
-  if (!improve) g.library = '';
+  if (!improve) {
+    g.library = '';
+    g.libraries = {};
+  }
   if (improve && !g.tests?.length) g.tests = reviewCases(a);
   const clone = {
     ...a,
@@ -1503,12 +1511,15 @@ function replicaStore(nodes, W, R, repair) {
   };
 }
 const kv = replicaStore([redis, redis_3, redis_4], ${w}, ${r}, ${repair});`;
+  const alternatives = replicaHandlers(w, r, repair);
+  g.libraries = alternatives.libraries;
   g.routes = [
     ['PUT', { key: 'x', value: 'v1' }, 'return kv.put(req.key, req.value);'],
     ['GET', { key: 'x', first: 2 }, 'return kv.get(req.key, req.first) ?? notFound();'],
   ].map(([method, input, source], i) => ({
     method,
     path: '/kv',
+    variants: alternatives.variants[i],
     id: i + 1,
     api: 1,
     input: json(input),

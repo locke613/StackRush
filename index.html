@@ -63,12 +63,15 @@
             ><button id="timeMore" title="Advance time"><i data-i="down"></i></button>
           </div>
           <div id="incident" hidden></div>
-          <button
-            id="quickFlow"
-            title="Replay hot keys and a cache partition using saved requests in an isolated copy"
-          >
-            ▶ Hot key drill
-          </button>
+          <div id="boardLaunch">
+            <button id="openMachines"></button>
+            <button
+              id="quickFlow"
+              title="Replay hot keys and a cache partition using saved requests in an isolated copy"
+            >
+              ▶ Hot key drill
+            </button>
+          </div>
           <div id="flowDeck" hidden></div>
           <div id="beltKey"><i></i>Read<i></i>Write<i></i>Reply<i></i>Error</div>
           <div class="tools zoom">
@@ -137,6 +140,11 @@
       </aside>
       <aside id="consolePanel">
         <div id="interviewStrip" hidden></div>
+        <div class="experimentBar" id="experimentBar">
+          <button id="experiments"><i data-i="pulse"></i><span id="experimentLabel"></span><b id="experimentCount"></b></button>
+          <button id="cacheCompare"></button>
+          <button id="idStudio" hidden></button>
+        </div>
         <section class="compose">
           <div class="row">
             <h2><i data-i="terminal"></i>Request console</h2>
@@ -190,7 +198,10 @@
     <script src="locale.js"></script>
     <script src="acorn.js"></script>
     <script src="policy.js"></script>
+    <script src="spanner.js"></script>
     <script src="redis.js"></script>
+    <script src="hardware.js"></script>
+    <script src="cluster.js"></script>
     <script src="traffic.js"></script>
     <script src="engine.js"></script>
     <script src="art.js"></script>
@@ -202,14 +213,42 @@
     <script src="app.js"></script>
     <script src="lab.js"></script>
     <script src="practice.js"></script>
-    <script src="prototype.js"></script>
+    <script src="idcodec.js"></script>
+    <script src="idmachine.js"></script>
+    <script src="idaudit.js"></script>
+    <script src="ticket.js"></script>
+    <script src="idreport.js"></script>
+    <script src="signals.js"></script>
+    <script src="circuits.js"></script>
+    <script src="protocol.js"></script>
+    <script src="custom.js"></script>
     <script src="workload.js"></script>
+    <script src="billing.js"></script>
+    <script src="experiment.js"></script>
+    <script src="trials.js"></script>
+    <script src="cachelab.js"></script>
+    <script src="machinehandlers.js"></script>
+    <script src="replicahandlers.js"></script>
+    <script src="ledgerlang.js"></script>
+    <script src="interviewlang.js"></script>
+    <script src="endpointlang.js"></script>
+    <script src="prototype.js"></script>
     <script src="replicas.js"></script>
     <script src="arena.js"></script>
+    <script src="idlab.js"></script>
     <script src="partition.js"></script>
+    <script src="geography.js"></script>
     <script src="fleet.js"></script>
     <script src="conveyor.js"></script>
-    <script src="billing.js"></script>
     <script src="economy.js"></script>
+    <script src="comparison.js"></script>
+    <script src="workbench.js"></script>
+    <script src="hardwareui.js"></script>
+    <script src="replay.js"></script>
+    <script src="protocolui.js"></script>
+    <script src="bits.js"></script>
+    <script src="switchboard.js"></script>
+    <script src="machines.js"></script>
+    <script src="redisplay.js"></script>
   </body>
 </html>

@@ -1,9 +1,7 @@
 'use strict';
 // A component has a single logical keyspace. This plan assigns ownership and
 // traffic to machines without copying values into the graph or exported design.
-const redisRouting = (() => {
-  const policy = typeof module === 'undefined' ? { stableHash, compileBody } : require('./policy');
-  const labels = typeof module === 'undefined' ? ui : require('./messages').messagesFor('en');
+function createRedisRouting(policy, labels) {
   const hash = policy.stableHash;
   const encoder = new TextEncoder();
   const example = 'return hash(tag) % shards;';
@@ -130,5 +128,8 @@ const redisRouting = (() => {
     return { rows, moved };
   }
   return { create, defaults, compare, slot, tag };
-})();
+}
+const redisRouting = typeof module === 'undefined'
+  ? createRedisRouting({ stableHash, compileBody }, ui)
+  : createRedisRouting(require('./policy'), require('./messages').messagesFor('en'));
 if (typeof module !== 'undefined') module.exports = redisRouting;

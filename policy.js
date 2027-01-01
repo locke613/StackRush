@@ -269,8 +269,9 @@ function parseSchema(sql, d) {
 }
 const isSql = (t) => t === 'db' || t === 'mysql';
 const isCache = (t) => t === 'cache' || t === 'redis';
-const isStore = (t) => isSql(t) || t === 's3' || t === 'etcd';
+const isStore = (t) => isSql(t) || t === 'spanner' || t === 's3' || t === 'etcd';
 const serviceOptions = {
+  spanner: [],
   redis: [
     ['entries', ui.capacityKeys, [8, 16, 32, 64, 128, 192], 64],
     ['eviction', ui.evictionPolicy, ['LFU', 'LRU'], 'LFU'],
@@ -288,6 +289,7 @@ const serviceOptions = {
   cdn: [['regions', ui.edgeRegions, [1, 2, 4, 8], 1]],
 };
 const hooks = {
+  spanner: [ui.spPolicy, 'return { key: req.KEY, staleMs: 0 };', ui.spPolicyHelp],
   redis: [
     ui.cacheKeyAndEviction,
     'return { key: "v1:" + req.KEY, ttl: 45 };',
@@ -323,6 +325,7 @@ const hooks = {
 };
 function template(type, d, example = false) {
   const examples = {
+    spanner: 'return { key: req.KEY, staleMs: 15000 };',
     redis: 'const ttl = writes > 0.2 ? 8 : 90;\nreturn { key: req.KEY, ttl };',
     kafka: 'const batch = writes > 0.3 ? 48 : 8;\nreturn { key: req.KEY, batch, wait: 12 };',
     etcd: 'return { serializable: !req.write && writes < 0.15 };',
@@ -345,7 +348,7 @@ function makeNode(type, id, x, y, d) {
     id,
     x,
     y,
-    code: template(type, d),
+    code: type === 'custom' ? '' : template(type, d),
     ...(isSql(type) ? { sql: ddlFor(d, type === 'mysql'), shards: 4 } : {}),
     ...Object.fromEntries((serviceOptions[type] || []).map(([k, , , v]) => [k, v])),
   };

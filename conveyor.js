@@ -13,7 +13,11 @@ window.belts = (() => {
     lastTime = 0;
   const active = () => replay?.frames[replay.index];
   const population = () => active()?.clients ?? trafficModel.snapshot(proto ? manual : waveAudience);
-  const machineName = (n, i) => (n.type === 'redis' ? 'REDIS' : 'DB') + pad(n.id) + '-M' + pad(i + 1);
+  const machineName = (n, i) =>
+    (n.type === 'spanner' ? 'SPANNER' : ['redis', 'cache'].includes(n.type) ? 'REDIS' : 'DB') +
+    pad(n.id) +
+    '-' +
+    machineLabel(n, i);
   const writeOp = trafficModel.isWrite;
   function layout() {
     rails = Array.from(document.querySelectorAll('[data-edge]'), (g) => {
@@ -126,15 +130,28 @@ window.belts = (() => {
         continue;
       }
       const hot = !!stat?.hotspot;
+      const count = trafficModel.sizeOf(n);
+      const offline = n.cluster
+        ? n.cluster.members.flatMap((member, i) =>
+            (f ? stat?.machines?.[i]?.down : n.offline || member.down) ? [machineLabel(n, i)] : []
+          )
+        : [];
       const badge = b.querySelector('.hostCount');
-      if (badge) badge.textContent = '×' + trafficModel.sizeOf(n);
-      b.title = (n.alias || parts[n.type][0]) + ' · ' + trafficModel.sizeOf(n) + ` ${ui.serversManage}`;
+      if (badge) badge.textContent = '×' + count + (offline.length ? ' · ' + offline.length + '↓' : '');
+      b.title = (n.alias || parts[n.type][0]) + ' · ' + count + ` ${ui.serversManage}`;
       b.classList.toggle('hotspot', hot);
       b.querySelector('.heatFlag')?.remove();
-      if (hot) {
-        const caption = (stat.skew >= 1.8 ? ui.hotspot : ui.overload) + ' · M' + pad(stat.peak + 1);
+      if (hot || offline.length) {
+        const caption = hot
+          ? (stat.skew >= 1.8 ? ui.hotspot : ui.overload) + ' · ' + machineLabel(n, stat.peak)
+          : (offline.length === 1 ? offline[0] : offline.length + '/' + count) + ' · ' + ui.mcOffline;
         b.insertAdjacentHTML('beforeend', '<span class="heatFlag">' + caption + '</span>');
-        b.title = caption + ` ${ui.viewAllServersAndHotKeys}`;
+        if (hot) b.title = caption + ` ${ui.viewAllServersAndHotKeys}`;
+        if (offline.length) b.title += ' · ' + ui.mcOffline + ' ' + offline.join(', ');
+      }
+      if (n.cluster) {
+        b.classList.toggle('down', offline.length === count);
+        b.setAttribute('aria-label', b.title);
       }
       if (f) {
         const v = stat?.load || 0;
@@ -146,12 +163,13 @@ window.belts = (() => {
         const bar = b.querySelector('.load b');
         bar.style.width = Math.min(100, v * 100) + '%';
         bar.style.background = loadColor(v);
-        b.classList.toggle(
-          'down',
-          f.effects.some((t) => t.id === id && t.kind === 'partition') ||
-            !!(replay.result.config.current && n.offline)
-        );
-        if (stat?.machines && !hot) b.title = ui.viewServersAndHotKeys;
+        if (!n.cluster)
+          b.classList.toggle(
+            'down',
+            f.effects.some((t) => t.id === id && t.kind === 'partition') ||
+              !!(replay.result.config.current && n.offline)
+          );
+        if (stat?.machines && !hot && !offline.length) b.title = ui.viewServersAndHotKeys;
       }
     }
     for (const rail of rails) {
@@ -308,7 +326,7 @@ window.belts = (() => {
           key: call.from + '-' + call.id,
           at,
           ms,
-          write: writeOp(call.op),
+          write: call.write ?? writeOp(call.op),
           fail: call.noReply,
         });
         if (call.loader && !call.hit && !call.error) pending = call;
@@ -410,8 +428,8 @@ window.belts = (() => {
          stat.machines.length +
          ` ${ui.servers5}<strong class="` +
          (stat.hotspot ? 'red' : '') +
-         '">M' +
-         pad(stat.peak + 1) +
+         '">' +
+         machineLabel(n, stat.peak) +
          '　' +
          pct(stat.load) +
          '　›</strong></button>'
@@ -634,8 +652,8 @@ window.belts = (() => {
     detail.innerHTML =
       '<h3>' +
       machineName(node, i) +
-      ' · P' +
-      pad(i) +
+      ' · ' +
+      (node.cluster ? memberRole(node.cluster.members[i]) : 'P' + pad(i)) +
       '　' +
       (stat.avg ? metric(m.load / stat.avg) : 0) +
       ` ${ui.clusterAverage}</h3>` +
@@ -658,7 +676,7 @@ window.belts = (() => {
             entries
               .slice(0, 10)
               .map((v, k) => [
-                node.type === 'redis' && !replay
+                ['spanner', 'redis'].includes(node.type) && !replay
                   ? esc(v.key)
                   : '<button class="blue" data-hotkey="' + k + '">' + esc(v.key) + ' ↗</button>',
                 metric(v.rate - v.writes),
@@ -738,7 +756,9 @@ window.belts = (() => {
       toast(ui.pleaseWaitForTheCurrentRequest);
       return true;
     }
-    serverFleet(node, replay, showShard);
+    if (node.type === 'custom' && !replay) protocolEditor(node);
+    else if (node.type === 'spanner' && !replay) spannerPanel(node, null, showShard);
+    else serverFleet(node, replay, showShard);
     return true;
   }
   function resume(result, index) {
@@ -751,5 +771,5 @@ window.belts = (() => {
   }
   layout();
   requestAnimationFrame(animate);
-  return { layout, render, send, reset, exit, inspect, machines, start, revision, resume };
+  return { layout, render, send, reset, exit, inspect, machines, start, revision, resume, showShard };
 })();

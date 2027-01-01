@@ -1,4 +1,12 @@
 'use strict';
+// Queue lanes are positional. A member keeps its identity through promotions
+// and removal of an earlier lane.
+function machineLabel(node, i) {
+  return 'M' + pad(node.cluster?.members[i]?.id ?? i + 1);
+}
+function memberRole(member) {
+  return 'S' + pad(member.shard + 1) + ' · ' + (member.primary ? ui.mcPrimary : ui.mcReplica);
+}
 // The three modes report different evidence: actual local request traces,
 // weighted benchmark samples, or per-second challenge summaries.
 function manualFleet(node) {
@@ -7,8 +15,11 @@ function manualFleet(node) {
   const api = node.type === 'api';
   const machines = Array.from({ length: count }, (_, i) => {
     const m = trafficModel.machine();
-    m.down = !!node.offline || i >= count - (node.failed || 0);
-    m.logs = records.filter((r) => r.machine === i);
+    const member = node.cluster?.members[i];
+    m.down = !!node.offline || !!member?.down || i >= count - (node.failed || 0);
+    m.logs = records.filter((r) =>
+      member ? (r.machineId ?? r.machine + 1) === member.id : r.machine === i
+    );
     const calls = m.logs.filter((r) => (api ? r.op.startsWith('HTTP ') : r.key != null)).slice(-20);
     for (const r of calls) {
       const error = api ? Number(r.op.slice(5)) >= 500 || r.op === 'HTTP 429' : r.level === 'ERROR';
@@ -37,12 +48,14 @@ function manualFleet(node) {
 }
 function replayJournal(state, node, which) {
   const rows = [];
+  const machineId = node.cluster?.members[which]?.id;
   for (const frame of state.frames.slice(0, state.index + 1)) {
     const host = frame.stats[node.id]?.machines[which];
     if (!host) continue;
     if (host.down)
       rows.push({
         machine: which,
+        machineId,
         time: frame.index * 1000,
         op: ui.unreachable,
         level: 'ERROR',
@@ -65,6 +78,7 @@ function replayJournal(state, node, which) {
         : JSON.stringify(s.step.input) + ' → ' + (s.out.error || JSON.stringify(s.out.body));
       rows.push({
         machine: which,
+        machineId,
         time: frame.index * 1000,
         path: s.step.path,
         level: sample.errors > 0.0001 ? 'ERROR' : 'INFO',
@@ -91,16 +105,19 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   const id = node.id,
     api = node.type === 'api',
     sql = isSql(node.type),
-    redis = node.type === 'redis';
+    redis = node.type === 'redis' || (node.type === 'cache' && !!node.cluster),
+    cluster = node.cluster,
+    canBuild = proto && (redis || sql || node.type === 'cache') && !examActive();
   const current = state?.frames[state.index],
     direct = proto && !state,
-    metricsAvailable = (sql || redis) && !direct;
+    canConfigure = direct && !examActive() && ['cache', 'redis', 'etcd'].includes(node.type),
+    metricsAvailable = (sql || redis || node.type === 'spanner') && !direct;
   const stat = direct ? manualFleet(node) : current ? current.stats[id] : report.stats[id];
   const count = trafficModel.sizeOf(node),
     list = stat?.machines || Array.from({ length: count }, trafficModel.machine);
   const peak = stat?.peak ?? 0;
   const name = node.alias || parts[node.type][0];
-  const prefix = (sql ? 'DB' : node.type.toUpperCase()) + pad(id) + '-M';
+  const prefix = (sql ? 'DB' : redis ? 'REDIS' : node.type.toUpperCase()) + pad(id) + '-';
   const source = direct
     ? ui.manualRequestsOnThisPageLast
     : state
@@ -112,9 +129,17 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   const healthy = list.filter((m) =>
     ['good', 'idle'].includes(trafficModel.health(m, stat?.avg)[0])
   ).length;
+  const machineName = (i) =>
+    (node.type === 'custom' ? 'ABCDEFGH'[i] + ' · ' : '') + prefix + machineLabel(node, i);
   const hint =
-    node.type === 'etcd'
+    cluster
+      ? (redis ? redisPlanName(node.routing?.mode || 'mod') + ' · ' : '') + ui.mcFleet
+      : node.type === 'custom'
+      ? ui.netMachineHint
+      : node.type === 'etcd'
       ? ui.oddMembersMajorityConfirmation
+      : node.type === 'spanner'
+      ? ui.spCompute
       : redis
       ? redisPlanName(node.routing?.mode || 'mod') + ' · ' + ui.redisShared
       : sql
@@ -132,8 +157,9 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     const percent = direct ? (total ? m.errors / total : 0) : m.load;
     return `<button class="rackCard ${color}" data-machine="${i}" aria-pressed="false">
      <span class="rackTitle"><img alt="" src="${sprite(node.type)}"><span><b>${
-      prefix + pad(i + 1)
+      machineName(i)
     }</b><small><i></i>${label}</small></span></span>
+     ${cluster ? '<span class="rackValue">' + memberRole(cluster.members[i]) + '</span>' : ''}
      <span class="rackValue">${direct ? ui.failureRate : ui.load}<strong>${
       total ? pct(percent) : '—'
     }</strong></span>
@@ -154,13 +180,16 @@ function serverFleet(node, state, showShard, chosen, message = '') {
   arenaPage(
     esc(name) + ` ${ui.servers}`,
     `<div class="fleetPage">
-    ${redis ? redisTabs(false) : ''}
+    ${redis ? redisTabs(false) : node.type === 'spanner' ? spannerTabs(false) : ''}
     <div class="rackBar">
-     <div><h3>${count} ${count === 1 ? ui.singleServer : ui.servers2} <small>${healthy} ${ui.healthy2} ${
+     <div><h3>${count} ${count === 1 ? ui.singleServer : ui.servers2}${
+       cluster ? ' · ' + ui.mcShard + ' × ' + clusterModel.shards(node) : ''
+     } <small>${healthy} ${ui.healthy2} ${
       count - healthy
-    } ${ui.needAttention}</small></h3><small>${hint}</small></div>
-     <div class="scaleControls"><label for="serverCount">${
-       ui.servers3
+     } ${ui.needAttention}</small></h3><small>${hint}</small>${node.hardware ? '<br><small>' + esc(window.hardwareLab.spec(node)) + '</small>' : ''}</div>
+     ${canBuild ? action('buildCluster', ui.mcBuild, true) : ''}
+     ${cluster ? '' : `<div class="scaleControls"><label for="serverCount">${
+       node.type === 'spanner' ? ui.spNodes : ui.servers3
      }</label><button id="scaleDown" aria-label="${
       ui.reduceServers
     }">−</button><select id="serverCount">${selectOpts(
@@ -170,7 +199,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       'scaleApply',
       ui.applyChanges,
       true
-    )}</div>
+    )}</div>`}
     </div>
     <div class="rackHint" role="status" id="scaleHint"></div>
     <div class="rackList">${list.map(display).join('')}</div>
@@ -186,11 +215,18 @@ function serverFleet(node, state, showShard, chosen, message = '') {
     <p>${ui.scalingPreservesSingleInstanceCapacityLoad}</p></details>
     </div><div class="studiofoot"><span>${source}</span>
     ${api && direct ? action('hostSend', ui.sendRequest2) : ''}
+    ${canConfigure ? action('hostHardware', ui.hwTitle) : ''}
     ${action('fleetBill', ui.costDetails)}
     ${action('openStore', proto ? (api ? ui.editLogic2 : ui.dataLogs) : ui.componentCode)}
     ${action('backBelts', ui.backToCanvas2, true)}</div>`
   );
   $('fleetBill').onclick = window.economy.open;
+  if (canConfigure) $('hostHardware').onclick = () =>
+    window.hardwareLab.configure(node, () => serverFleet(node, null, showShard, chosen));
+  if (canBuild) $('buildCluster').onclick = () => {
+    window.belts.exit();
+    window.machineWorkshop.open(node);
+  };
   const info = $('scaleHint'),
     countInput = $('serverCount');
   function sync() {
@@ -212,16 +248,20 @@ function serverFleet(node, state, showShard, chosen, message = '') {
             : ui.subsequentRequestsUseNewConfig);
     info.textContent += (info.textContent ? '　' : '') + window.economy.preview(node, next);
   }
-  countInput.onchange = sync;
-  $('scaleDown').onclick = () => {
-    countInput.selectedIndex--;
+  if (cluster) {
+    info.textContent = [message, window.economy.preview(node, count)].filter(Boolean).join('　');
+  } else {
+    countInput.onchange = sync;
+    $('scaleDown').onclick = () => {
+      countInput.selectedIndex--;
+      sync();
+    };
+    $('scaleUp').onclick = () => {
+      countInput.selectedIndex++;
+      sync();
+    };
     sync();
-  };
-  $('scaleUp').onclick = () => {
-    countInput.selectedIndex++;
-    sync();
-  };
-  sync();
+  }
   let selected = Math.min(chosen ?? peak, count - 1);
   function selectHost(i, metrics = false) {
     selected = i;
@@ -229,11 +269,16 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       .querySelectorAll('.rackList [data-machine]')
       .forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.machine === i)));
     const m = list[i];
-    $('hostLabel').textContent = prefix + pad(i + 1);
+    $('hostLabel').textContent = machineName(i) + (cluster ? ' · ' + memberRole(cluster.members[i]) : '');
     $('hostLogs').classList.toggle('on', !metrics);
     $('hostMetrics')?.classList.toggle('on', metrics);
     if (metrics) {
-      showShard(node, stat, i, state || redis ? null : (key) => lab('data', id, String(key)));
+      showShard(
+        node,
+        stat,
+        i,
+        state || redis || node.type === 'spanner' ? null : (key) => lab('data', id, String(key))
+      );
       return;
     }
     const rows = direct
@@ -267,33 +312,37 @@ function serverFleet(node, state, showShard, chosen, message = '') {
       node,
       stat,
       state,
-      +countInput.value,
+      cluster ? clusterModel.shards(node) : +countInput.value,
       () => serverFleet(node, state, showShard, selected),
       applyScale
     );
+  if (node.type === 'spanner') $('geoTab').onclick = () => spannerPanel(node, state, showShard);
+  if (node.type === 'custom') {
+    $('scaleApply').parentElement.style.display = 'none';
+    $('scaleHint').textContent = ui.netScale;
+  }
   if (redis) $('routingTab').onclick = openPlan;
-  $('scaleApply').onclick = () => {
+  if (!cluster) $('scaleApply').onclick = () => {
     if (redis && ['range', 'slots', 'custom'].includes(node.routing?.mode)) return openPlan();
     applyScale(+countInput.value);
   };
   async function applyScale(next, plan, notice = info) {
-    if (processing) return;
+    if (processing || (cluster && (!plan || next !== clusterModel.shards(node)))) return;
     const trial = structuredClone(graph);
     const msg = plan
-      ? ui.redisApplied + ' · ' + redisPlanName(plan.mode) + ' · ' + next + ' × Redis'
+      ? ui.redisApplied + ' · ' + redisPlanName(plan.mode) + ' · ' + next + ' × ' + (cluster ? ui.mcShard : 'Redis')
       : name + ' ' + ui.scaledTo + ' ' + next + ' ' + ui.servers5;
     try {
-      trafficModel.resize(
-        trial.nodes.find((n) => n.id === id),
-        next
-      );
-      if (plan) trial.nodes.find((n) => n.id === id).routing = plan;
+      const trialNode = trial.nodes.find((n) => n.id === id);
+      if (!cluster) trafficModel.resize(trialNode, next);
+      if (plan) trialNode.routing = plan;
       if (!proto) simulate(trial, currentSample(), waveId);
       checkpoint();
-      trafficModel.resize(node, next);
+      if (!cluster) trafficModel.resize(node, next);
       if (plan) node.routing = plan;
       if (proto && plan) appendRecord(id, 'ROUTING', msg);
-      if (proto && next !== count) appendRecord(id, 'SCALE', count + ' → ' + next + ` ${ui.servers5}`);
+      if (proto && !cluster && next !== count)
+        appendRecord(id, 'SCALE', count + ' → ' + next + ` ${ui.servers5}`);
       commit(msg);
       if (state) {
         notice.textContent = ui.rerunningLoadTestWithNewConfiguration;
@@ -311,8 +360,10 @@ function serverFleet(node, state, showShard, chosen, message = '') {
           '% → ' +
           metric(result.phases[state.index].success) +
           '%';
-      } else
-        serverFleet(node, null, showShard, Math.min(next - 1, next > count ? count : selected), msg);
+      } else {
+        const keep = cluster ? selected : Math.min(next - 1, next > count ? count : selected);
+        serverFleet(node, null, showShard, keep, msg);
+      }
     } catch (err) {
       if (!notice.isConnected) return;
       if (trafficModel.sizeOf(node) !== count || (plan && node.routing === plan))
@@ -344,7 +395,7 @@ function serverFleet(node, state, showShard, chosen, message = '') {
         showShard,
         latest?.machine ?? selected,
         latest
-          ? `${ui.recentRequests} ` + latest.trace + ' → ' + prefix + pad(latest.machine + 1)
+          ? `${ui.recentRequests} ` + latest.trace + ' → ' + machineName(latest.machine)
           : $('response').textContent
       );
     };

@@ -31,6 +31,8 @@ function paint(ctx) {
 }
 const hues = {
   redis: '#ff685c',
+  spanner: '#818bff',
+  custom: '#55efb9',
   mysql: '#42c8ff',
   kafka: '#bc9aff',
   etcd: '#77e3bc',
@@ -188,6 +190,49 @@ function sprite(type, stand = false) {
       '#802637'
     );
     r(21, 14, 4, 2, '#fff3cf');
+  } else if (type === 'custom') {
+    for (const x of [12, 18, 24, 30]) {
+      r(x, 3, 3, 38, '#65ab9e');
+      r(3, x, 38, 3, '#65ab9e');
+    }
+    r(7, 7, 30, 30, ink);
+    r(9, 9, 26, 26, '#42e0b2');
+    r(10, 10, 24, 3, '#beffe5');
+    r(12, 13, 20, 19, '#174459');
+    for (const i of [-1, 1]) {
+      l(22+i*4,18,22+i*8,22,'#83ffcf',2);
+      l(22+i*8,22,22+i*4,26,'#83ffcf',2);
+    }
+    l(23,17,20,28,'#faffdb',2);
+  } else if (type === 'spanner') {
+    // A triangular network of three miniature databases.
+    for (const [x, y, x2, y2] of [
+      [10, 29, 22, 10],
+      [22, 10, 34, 29],
+      [10, 30, 34, 30],
+    ]) {
+      l(x - 1, y - 1, x2 - 1, y2 - 1, ink, 4);
+      l(x, y, x2, y2, '#85f8ff', 2);
+    }
+    for (const [x, y] of [
+      [10, 28],
+      [34, 28],
+      [22, 10],
+    ]) {
+      for (const dy of [7, 2, -3]) {
+        e(x, y + dy, 9, 5, ink);
+        r(x - 9, y + dy - 3, 19, 4, ink);
+        e(x, y + dy, 8, 4, '#3944ad');
+        r(x - 8, y + dy - 3, 17, 4, '#505aea');
+        r(x - 6, y + dy - 2, 3, 4, '#93a2ff');
+        e(x, y + dy - 3, 8, 3, '#b3d9ff');
+        e(x, y + dy - 3, 6, 2, '#708aff');
+        r(x + 4, y + dy + 1, 2, 2, '#81ffcd');
+      }
+    }
+    r(20, 24, 6, 6, ink);
+    r(21, 25, 4, 4, '#ffcc65');
+    r(22, 25, 2, 2, 'white');
   } else if (type === 'mysql') {
     for (let y of [33, 22, 11]) {
       e(22, y, 16, 7, ink);

@@ -625,7 +625,7 @@ function lab(tab, id, hotKey) {
         tab = sql ? 'edit' : 'schema';
         render();
       };
-    } else if (n.type === 'etcd') $('wire').remove();
+    } else if (['etcd', 'spanner'].includes(n.type)) $('wire').remove();
     else
       $('wire').onclick = () => {
         if (dirty()) {
